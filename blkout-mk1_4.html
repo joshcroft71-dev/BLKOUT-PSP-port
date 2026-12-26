@@ -1,0 +1,2324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BLKOUT MK1 — Tactical Skirmish Prototype v4</title>
+<meta name="claude:search" content="Gritty tabletop-style tactical skirmish prototype with Web Audio SFX, STL/OBJ miniature loader, card and battle drill token showcase, and action/reaction hooks. Placeholder rules, not official BLKOUT.">
+<style>
+  /* Optional official font slot: drop a local file into assets/fonts/ or load via Menu -> Assets */
+  /* @font-face { font-family: 'BLKOUT-Official'; src: url('assets/fonts/blkout.woff2') format('woff2'), url('assets/fonts/blkout.ttf') format('truetype'); font-display: swap; } */
+  :root {
+    --font-display: 'BLKOUT-Official', 'Bahnschrift', 'DIN Condensed', 'Arial Narrow', 'Franklin Gothic Medium', system-ui, sans-serif;
+    --font-mono: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', ui-monospace, monospace;
+    --bg: #111316;
+    --bg2: #181b20;
+    --panel: #16191ee8;
+    --border: #3a4048;
+    --border-hi: #6d7466;
+    --fg: #d9dcd6;
+    --muted: #8b9188;
+    --accent: #c79a42;
+    --olive: #6f7c54;
+    --danger: #b84239;
+    --ok: #5c9963;
+    --info: #5d84ab;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 8px;
+    background: radial-gradient(circle at 50% 0%, #1d2126 0%, #0e1013 70%);
+    color: var(--fg);
+    font: 13px var(--font-display);
+    letter-spacing: 0.3px;
+  }
+  button, select, input[type="file"], input[type="range"] {
+    font: inherit;
+    color: var(--fg);
+  }
+  button, select {
+    background: #20242a;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 5px 10px;
+    margin: 2px;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    font-weight: 600;
+    transition: border-color .12s, background .12s;
+  }
+  button:hover:not(:disabled), select:hover { border-color: var(--accent); background: #2a2f36; }
+  button:disabled { opacity: 0.38; cursor: not-allowed; }
+  button.primary { background: #3b3523; border-color: var(--accent); color: #f3dfb3; }
+  button.primary:hover:not(:disabled) { background: #4f462c; }
+  button.active-btn { background: #4b2d1b; border-color: #d97b38; color: #ffe2c6; }
+  button.react-btn { background: #21303f; border-color: #6b9ac4; color: #d8ecff; }
+  button.react-btn.armed { background: #1e3b30; border-color: #74b984; color: #dff8e5; }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 4px;
+  }
+  .brand {
+    font-weight: 800;
+    letter-spacing: 3px;
+    color: var(--accent);
+    margin: 0 8px 0 4px;
+    font-size: 16px;
+  }
+  .topbar label {
+    margin-left: 6px;
+    font-size: 12px;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    text-transform: uppercase;
+  }
+  .volwrap { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; }
+  input[type="range"] { width: 68px; accent-color: var(--accent); }
+
+  /* Token & Action strip */
+  #tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 5px 8px;
+    margin-bottom: 4px;
+  }
+  .toolgroup { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .tg-label {
+    font: 700 11px var(--font-mono);
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-right: 2px;
+  }
+  .chip-token {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: 2px;
+    font-size: 11px;
+    letter-spacing: 0.7px;
+    border: 1px solid #6b6149;
+    background: linear-gradient(180deg, #2d2a22 0%, #1d1b16 100%);
+    color: #e6d5b2;
+  }
+  .chip-token .hex {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    background: var(--accent);
+    clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+  }
+  .chip-token.spent { opacity: 0.35; filter: grayscale(1); }
+  .chip-token.armed { border-color: #e07b39; background: #472816; color: #ffdfbe; }
+  .pip-row { display: inline-flex; gap: 3px; align-items: center; margin-right: 4px; }
+  .tp {
+    display: inline-block;
+    width: 10px; height: 10px;
+    border: 1px solid #a88743;
+    transform: rotate(45deg);
+    background: #232018;
+  }
+  .tp.full { background: var(--accent); }
+
+  #status {
+    font: 600 12px var(--font-mono);
+    color: #c8cec5;
+    padding: 3px 4px;
+    letter-spacing: 0.5px;
+  }
+  canvas#c {
+    display: block;
+    width: 100%;
+    height: 62vh;
+    background: #14171b;
+    border: 1px solid #353b42;
+    border-radius: 4px;
+    touch-action: none;
+  }
+  #legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 4px 2px;
+    font: 11px var(--font-mono);
+    color: var(--muted);
+  }
+  .lg { display: inline-flex; align-items: center; gap: 4px; }
+  .sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1px solid #000a; }
+  #info {
+    font: 500 12px var(--font-mono);
+    color: #d6dad2;
+    padding: 3px 4px;
+    min-height: 1.4em;
+  }
+  .lower {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  @media (max-width: 780px) { .lower { grid-template-columns: 1fr; } }
+  #card {
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 3px;
+    padding: 8px 10px;
+    background: var(--bg2);
+    white-space: pre-line;
+    font: 12px/1.45 var(--font-mono);
+  }
+  #log {
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 8px 10px;
+    background: #121418;
+    white-space: pre-line;
+    color: #aeb5ab;
+    font: 11.5px/1.45 var(--font-mono);
+  }
+
+  /* Overlays */
+  #dice, #reactModal {
+    position: fixed;
+    left: 50%;
+    top: 45%;
+    transform: translate(-50%, -50%);
+    background: #12151af5;
+    color: var(--fg);
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    padding: 16px;
+    text-align: center;
+    width: min(440px, 88vw);
+    z-index: 6;
+    box-shadow: 0 18px 48px #000c;
+  }
+  #reactModal { border-color: #6b9ac4; }
+  .d {
+    display: inline-block;
+    width: 54px; height: 58px; line-height: 58px; margin: 5px;
+    font: 800 24px/58px var(--font-mono);
+    background: #2c3138; color: #e8e9e4;
+    border: 1px solid #5c636c;
+    clip-path: polygon(50% 0, 100% 38%, 82% 85%, 50% 100%, 18% 85%, 0 38%);
+  }
+  .d.roll { animation: t .25s linear infinite; }
+  .d.win { background: #4d7c53; color: #f0fff2; }
+  .d.ace { background: #b58d35; color: #111; }
+  .d.fail { background: #26292f; color: #7a8088; }
+  @keyframes t { 50% { transform: rotate(180deg) scale(1.1); } 100% { transform: rotate(360deg); } }
+
+  #banner {
+    position: fixed; left: 50%; top: 24%; transform: translateX(-50%);
+    background: #12151ae6; color: #f1e6c9;
+    border: 1px solid var(--accent);
+    padding: 8px 22px; border-radius: 3px;
+    font: 700 18px var(--font-display); letter-spacing: 2px; text-transform: uppercase;
+    pointer-events: none; z-index: 4; text-align: center;
+  }
+  #toast {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+    background: #241614f2; color: #f5cec8; border: 1px solid var(--danger);
+    padding: 7px 16px; border-radius: 3px; font: 600 12px var(--font-mono);
+    pointer-events: none; z-index: 7; max-width: 90vw;
+  }
+  #toast[hidden], #dice[hidden], #banner[hidden], #reactModal[hidden], #menu[hidden] { display: none; }
+
+  /* Tactical Command Menu */
+  #menu {
+    position: fixed;
+    inset: 0;
+    background: rgba(9, 11, 14, 0.94);
+    color: var(--fg);
+    z-index: 9;
+    overflow: auto;
+    padding: 18px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .menu-shell {
+    width: min(980px, 98vw);
+    background: #15181d;
+    border: 1px solid #3f464e;
+    border-top: 3px solid var(--accent);
+    border-radius: 4px;
+    padding: 16px;
+    box-shadow: 0 24px 64px #000e;
+  }
+  .menu-hdr {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    border-bottom: 1px solid #2c3239;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
+  .menu-hdr h1 {
+    margin: 0;
+    font-size: 32px;
+    letter-spacing: 6px;
+    color: #efe2c0;
+  }
+  .menu-hdr .sub {
+    font: 11px var(--font-mono);
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid #2c3239; padding-bottom: 6px; }
+  .tab {
+    background: #1d2127; border: 1px solid #343a42; padding: 6px 14px;
+    font-size: 12px; letter-spacing: 1px;
+  }
+  .tab.active { background: #312c20; border-color: var(--accent); color: #f4dfae; }
+  .tabpane { display: none; }
+  .tabpane.active { display: block; }
+
+  .deploy-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 720px) { .deploy-grid { grid-template-columns: 1fr; } }
+  .form-row { margin: 8px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .form-row label { color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.8px; }
+  .map-preview-wrap {
+    background: #0f1216;
+    border: 1px solid #333a42;
+    padding: 8px;
+    border-radius: 3px;
+    text-align: center;
+  }
+  #mapPrev { width: 100%; max-width: 340px; height: auto; aspect-ratio: 1 / 1; background: #181c21; border: 1px solid #2c3239; display: block; margin: 0 auto 6px; }
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+    gap: 10px;
+  }
+  .ucard {
+    background: linear-gradient(180deg, #1e2228 0%, #15181c 100%);
+    border: 1px solid #3f464e;
+    border-top: 3px solid var(--accent);
+    border-radius: 3px;
+    padding: 10px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .ucard.placeholder-slot { border-style: dashed; opacity: 0.72; }
+  .ucard .uc-img {
+    width: 100%; height: 112px; object-fit: cover;
+    background: #0e1115; border: 1px solid #2f353d;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 10px; text-align: center; padding: 6px;
+  }
+  .ucard .uc-head { display: flex; justify-content: space-between; font-family: var(--font-display); font-size: 15px; font-weight: 700; letter-spacing: 0.7px; }
+  .ucard .uc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; background: #111418; padding: 5px; border: 1px solid #2a2f36; text-align: center; }
+  .ucard .uc-stats b { display: block; font-size: 13px; color: #f0e3c0; }
+  .ucard .uc-stats span { font-size: 9px; color: var(--muted); text-transform: uppercase; }
+  .badge {
+    display: inline-block; padding: 1px 5px; border-radius: 2px;
+    font: 700 9px var(--font-mono); letter-spacing: 0.8px; text-transform: uppercase;
+    background: #2f2a1f; color: var(--accent); border: 1px solid #6b572e;
+  }
+  .badge.exp { background: #1d2830; color: #8bb4d4; border-color: #41607a; }
+  .token-showcase {
+    display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0 16px;
+  }
+  .drill-coin {
+    width: 152px; padding: 10px; text-align: center;
+    background: radial-gradient(circle at 50% 25%, #2f2c23 0%, #171612 80%);
+    border: 2px solid #8d7441; border-radius: 6px;
+    clip-path: polygon(10% 0, 90% 0, 100% 50%, 90% 100%, 10% 100%, 0 50%);
+    font-family: var(--font-mono); font-size: 10.5px;
+  }
+  .drill-coin b { display: block; font-family: var(--font-display); font-size: 13px; color: #f2dfb3; margin-bottom: 3px; letter-spacing: 1px; }
+  .asset-row {
+    display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center;
+    background: #121519; border: 1px solid #2e343c; padding: 8px; margin-bottom: 6px; border-radius: 3px;
+    font-family: var(--font-mono); font-size: 11px;
+  }
+  #modelPrev { width: 100%; height: 210px; background: #0e1115; border: 1px solid #323941; border-radius: 3px; display: block; }
+  .note-box {
+    background: #1b1d21; border-left: 3px solid var(--accent); padding: 8px 10px; margin: 8px 0;
+    font: 11.5px/1.45 var(--font-mono); color: #bfc4bc;
+  }
+  .foot-note { font: 11px var(--font-mono); color: #707670; margin: 6px 2px 0; }
+</style>
+</head>
+<body>
+
+<div id="menu">
+  <div class="menu-shell">
+    <div class="menu-hdr">
+      <div>
+        <h1>BLKOUT MK1</h1>
+        <div class="sub">TACTICAL COMMAND INTERFACE · BUILD v4 · PLACEHOLDER RULESET</div>
+      </div>
+      <div>
+        <button id="new" class="primary">Deploy New Battle</button>
+        <button id="resume">Resume</button>
+      </div>
+    </div>
+
+    <div class="tabs" id="menuTabs">
+      <button class="tab active" data-tab="deploy">Deploy</button>
+      <button class="tab" data-tab="cards">Unit Cards</button>
+      <button class="tab" data-tab="armour">Armour &amp; Drill Tokens</button>
+      <button class="tab" data-tab="assets">Models (STL / OBJ) · Font · Audio</button>
+    </div>
+
+    <div class="tabpane active" id="pane-deploy">
+      <div class="deploy-grid">
+        <div>
+          <div class="form-row">
+            <label>Your Faction <select id="me"></select></label>
+            <label>Map <select id="map"></select></label>
+          </div>
+          <div class="form-row">
+            <label>Your Squads <select id="ns"></select></label>
+            <label>Enemy Squads <select id="es"></select></label>
+          </div>
+          <div id="picks" class="form-row"></div>
+          <div class="note-box">
+            <b>CONTROLS:</b> Drag models in deployment zone, then <b>Start Battle</b>. In battle: drag friendly model to move, click friendly then enemy to shoot. Right-drag or Q/E rotates, ground-drag or WASD pans, wheel zooms. <b>Action / Reaction</b> and <b>Overwatch</b> below are marked placeholder pending the official rulebook + March 2026 Supplement.
+          </div>
+        </div>
+        <div class="map-preview-wrap">
+          <canvas id="mapPrev" width="320" height="320"></canvas>
+          <div id="mapPrevLabel" style="font:11px var(--font-mono);color:var(--muted)"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabpane" id="pane-cards">
+      <div class="note-box">
+        <b>OFFICIAL CARD SHOWCASE (SLOT-READY):</b> Current stats are <b>placeholder</b>. Attach real PNG/JPG scans of official BLKOUT unit cards below to preview them directly inside this deck, or send the official cards/expansion PDFs to populate authentic stats, weapons, expansions, and Handlers.
+      </div>
+      <div class="form-row">
+        <label>Filter Faction <select id="cardFac"></select></label>
+      </div>
+      <div class="card-grid" id="unitCardGrid"></div>
+    </div>
+
+    <div class="tabpane" id="pane-armour">
+      <h3 style="margin:4px 0;letter-spacing:1.5px;color:#ead7ae">BATTLE DRILL TOKENS <span class="badge">Placeholder</span></h3>
+      <div class="token-showcase" id="drillShowcase"></div>
+      <h3 style="margin:10px 0 6px;letter-spacing:1.5px;color:#ead7ae">ARMOURY &amp; EQUIPMENT CARDS <span class="badge">Placeholder</span></h3>
+      <div class="card-grid" id="armourCardGrid"></div>
+    </div>
+
+    <div class="tabpane" id="pane-assets">
+      <div class="deploy-grid">
+        <div>
+          <div class="note-box">
+            <b>3D MINIATURE LOADER (OFFLINE):</b> Load <b>Binary/ASCII .STL</b> or <b>.OBJ</b> (Tabletop Simulator export) for any unit class. Models are auto-centered, lit, depth-sorted, and rotated live on the battlefield. <b>PSP target:</b> aim for &lt; 800–1,500 tris per miniature.
+          </div>
+          <div id="modelRows"></div>
+          <div class="asset-row">
+            <b>OFFICIAL FONT</b>
+            <span id="fontStatus">Fallback military stack (Bahnschrift / DIN Condensed)</span>
+            <label style="cursor:pointer"><button type="button" onclick="document.getElementById('fontFile').click()">Load Font</button><input id="fontFile" type="file" accept=".ttf,.otf,.woff,.woff2" hidden></label>
+          </div>
+          <div class="asset-row">
+            <b>AUDIO TEST</b>
+            <span>Synthesized Web Audio SFX (0 external files)</span>
+            <span>
+              <button type="button" id="sndTestRifle">Rifle</button>
+              <button type="button" id="sndTestHeavy">MG</button>
+              <button type="button" id="sndTestBlast">Blast</button>
+              <button type="button" id="sndTestTok">Token</button>
+            </span>
+          </div>
+        </div>
+        <div>
+          <canvas id="modelPrev" width="420" height="210"></canvas>
+          <div class="form-row" style="justify-content:space-between">
+            <label>Preview Class <select id="prevKind"></select></label>
+            <span id="modelPrevInfo" style="font:11px var(--font-mono);color:var(--muted)">Built-in tactical silhouette</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="topbar">
+  <span class="brand">BLKOUT MK1</span>
+  <button id="mb">☰ Command</button>
+  <button id="end" class="primary">End Activation</button>
+  <label><input type="checkbox" id="toggleRange" checked> Ranges</label>
+  <label><input type="checkbox" id="toggleAudio" checked> Audio</label>
+  <span class="volwrap"><input type="range" id="vol" min="0" max="1" step="0.05" value="0.55"></span>
+</div>
+<div id="tools"></div>
+<div id="status"></div>
+<canvas id="c"></canvas>
+<div id="legend">
+  <span class="lg"><span class="sw" style="background:#5d84ab"></span>Move range</span>
+  <span class="lg"><span class="sw" style="background:#63a86b"></span>Valid destination</span>
+  <span class="lg"><span class="sw" style="background:#c4493f"></span>Valid target (LOS)</span>
+  <span class="lg"><span class="sw" style="background:#d4a744"></span>In range · blocked LOS</span>
+  <span class="lg"><span class="sw" style="background:#7d838a"></span>Out of range</span>
+  <span class="lg"><span class="sw" style="background:#d97b38"></span>Frag range / blast</span>
+  <span class="lg"><span class="sw" style="background:#6b9ac4"></span>Overwatch / Reaction (placeholder)</span>
+</div>
+<div id="info">Drag your model to move it. Click it, then an enemy, to shoot. Ground-drag pans, right-drag rotates, wheel zooms.</div>
+<div class="lower">
+  <div id="card"></div>
+  <div id="log"></div>
+</div>
+<div id="dice" hidden></div>
+<div id="reactModal" hidden></div>
+<div id="banner" hidden></div>
+<div id="toast" hidden></div>
+<div class="foot-note">Placeholder stats, actions/reactions, cards, drill tokens, and maps — not official BLKOUT rules. Upload official docs/cards to replace.</div>
+
+<script>
+/* ============================================================================
+ * BLKOUT MK1 — v4 Tactical Overhaul
+ * Sections:
+ *   1. Data & Constants (factions, expansion/handler-ready schema, cards, FX)
+ *   2. Core Rules & Geometry (pure portable logic — NO DOM/Canvas globals)
+ *   3. Match Simulation, Action/Reaction Hooks & AI
+ *   4. Web Audio Tactical SFX Engine (offline procedural, sample-ready hooks)
+ *   5. STL / OBJ Mesh Loader & Software 3D Miniature Renderer
+ *   6. Particle / Shell-Casing / Wreck / Token FX Engine
+ *   7. Canvas 2D Isometric Renderer (muted realistic war aesthetic)
+ *   8. Menu, Cards, Token Showcase, Input & Bootstrap
+ * ============================================================================ */
+
+// ---------------------------------------------------------------------------
+// 1. DATA & CONSTANTS (placeholder — ready for official BLKOUT data/cards)
+// ---------------------------------------------------------------------------
+const SIZE = 24;
+const R = 0.6;
+const ZONE = 3;
+const DEPLOY_Y_PLAYER = 17;
+const FRAG_RANGE = 8;
+const FRAG_RADIUS = 2;
+
+const FAC = {
+  UN:        [6, 3, 6, 3, 18],
+  Boone:     [7, 3, 6, 2, 16],
+  Manticore: [5, 3, 5, 3, 20],
+  Harlow:    [6, 2, 5, 2, 24],
+};
+
+// Muted, grounded military surface colours
+const R_ = '#7c3f34', B_ = '#385469', G_ = '#455941', Y_ = '#8c723d',
+      W_ = '#aeb3b7', N_ = '#69533b', C_ = '#686e73';
+
+const MAPS = {
+  'Freight Yard': [
+    [2, 6, 8, 8.5, 1, R_], [10, 5, 12.5, 11, 1, B_], [16, 7, 22, 9.5, 1, G_],
+    [2, 14.5, 8, 17, 1, Y_], [11.5, 13, 14, 19, 1, R_], [16, 15.5, 22, 18, 1, B_],
+    [5, 11, 7, 12.5, 0, N_], [17, 11.5, 19, 13, 0, N_],
+    [3, 19.5, 6, 20.3, 0, C_], [9, 20, 11, 21, 0, N_], [18, 19.8, 21, 20.6, 0, C_],
+    [3, 3.7, 6, 4.5, 0, C_], [13, 3, 15, 4, 0, N_], [18, 3.4, 21, 4.2, 0, C_],
+  ],
+  'Yacht Deck': [
+    [8.5, 8, 15.5, 11, 1, W_], [9.5, 13, 14.5, 17, 1, W_],
+    [1, 9, 3, 15, 0, B_], [21, 9, 23, 15, 0, B_],
+    [5, 11.5, 6.5, 13, 1, W_], [17.5, 11.5, 19, 13, 1, W_],
+    [2, 18.5, 7, 19.2, 0, W_], [10, 20, 14, 20.7, 0, N_], [17, 18.5, 22, 19.2, 0, W_],
+    [2, 4.8, 7, 5.5, 0, W_], [10, 3.3, 14, 4, 0, N_], [17, 4.8, 22, 5.5, 0, W_],
+  ],
+  'Test Town': [
+    [1.5, 5.5, 8, 10.5, 1, Y_], [16, 13.5, 22.5, 18.5, 1, B_],
+    [10, 8.5, 13, 15, 1, R_], [14.5, 9, 16, 12, 0, W_], [8, 12, 9.5, 15, 0, W_],
+    [2, 14, 7, 14.5, 0, N_], [2, 18, 7, 18.5, 0, N_],
+    [9, 19.5, 12, 21, 0, G_], [15, 20, 19, 20.5, 0, N_],
+    [17, 5.5, 22, 6, 0, N_], [17, 9.5, 22, 10, 0, N_],
+    [12, 3, 15, 4.5, 0, G_], [5, 3.5, 9, 4, 0, N_],
+  ],
+};
+
+const THEME = {
+  'Freight Yard': { ground: '#373b40', sky: '#14171b', flat: [[0, 11.8, 24, 12.2, '#7d6931']] },
+  'Yacht Deck':   { ground: '#6d573d', sky: '#0e2230', flat: [[0, 0, 1, 24, '#9ea4a9'], [23, 0, 24, 24, '#9ea4a9']] },
+  'Test Town':    { ground: '#4a553d', sky: '#2a343b', flat: [[0, 10.8, 24, 13.2, '#2f3237'], [0, 11.9, 24, 12.1, '#9b9e9c']] },
+};
+
+// Base roster [name, count, hits, dMove, dShots, range, kind] — PLACEHOLDER
+const ROSTER = {
+  UN:        [['UTG Assaulters', 3, 2, 0, 0, 18, 'rifle'], ['UTG Specialists', 2, 2, 0, 1, 24, 'tech'], ['Golem', 1, 3, -1, 2, 16, 'ai']],
+  Boone:     [['Recon Team', 4, 1, 0, 0, 18, 'rifle'], ['VAT Element', 3, 2, -1, 1, 14, 'heavy'], ['Razorback', 1, 4, 1, 2, 20, 'vehicle']],
+  Manticore: [['Bratva Team', 4, 1, 0, 0, 20, 'rifle'], ['Insertion Team', 4, 1, 1, 0, 14, 'tech'], ['Cyka', 1, 4, -1, 3, 18, 'heavy']],
+  Harlow:    [['Assault Team', 4, 1, 0, 1, 18, 'rifle'], ['Control Team', 3, 1, 0, 0, 24, 'tech'], ['Springbok AI', 2, 2, 2, 1, 12, 'ai']],
+};
+
+// Empty expansion & Handler schema slots (do NOT invent official names/stats)
+const EXPANSION_SLOTS = [
+  { faction: 'UN',        title: 'Expansion Unit Slot', role: 'Awaiting official card', type: 'EXPANSION' },
+  { faction: 'UN',        title: 'Handler Slot',        role: 'Awaiting official rules', type: 'HANDLER' },
+  { faction: 'Boone',     title: 'Expansion Unit Slot', role: 'Awaiting official card', type: 'EXPANSION' },
+  { faction: 'Boone',     title: 'Handler Slot',        role: 'Awaiting official rules', type: 'HANDLER' },
+  { faction: 'Manticore', title: 'Expansion Unit Slot', role: 'Awaiting official card', type: 'EXPANSION' },
+  { faction: 'Manticore', title: 'Handler Slot',        role: 'Awaiting official rules', type: 'HANDLER' },
+  { faction: 'Harlow',    title: 'Expansion Unit Slot', role: 'Awaiting official card', type: 'EXPANSION' },
+  { faction: 'Harlow',    title: 'Handler Slot',        role: 'Awaiting official rules', type: 'HANDLER' },
+];
+
+// Realistic tactical faction palettes
+const COL = {
+  UN:        '#587796', // slate blue-grey
+  Boone:     '#62704a', // olive drab
+  Manticore: '#8c3f3b', // muted rust crimson
+  Harlow:    '#9c8754', // desert khaki / coyote
+};
+const COL_DARK = {
+  UN:        '#304457',
+  Boone:     '#353e27',
+  Manticore: '#4e211f',
+  Harlow:    '#574a2b',
+};
+
+const DRILLS = {
+  focus: { name: 'Focus Fire',  short: '+1 shot',       desc: 'Once per game (placeholder): +1 shot die for active squad this activation.' },
+  move:  { name: 'Double Time', short: '+2" move',      desc: 'Once per game (placeholder): +2" move for active squad this round.' },
+  cover: { name: 'Dig In',      short: '+1 armour die', desc: 'Once per game (placeholder): +1 armour save die for active squad this round.' },
+};
+
+const GEAR = {
+  frag: { name: 'Frag Grenade', cost: 2, desc: 'Placeholder: 8" throw, 2" blast vs enemies (armour 7+ saves).' },
+  ap:   { name: 'AP Rounds',    cost: 1, desc: 'Placeholder: target suffers -1 armour die against this squad\'s shots.' },
+  med:  { name: 'Med Kit',      cost: 1, desc: 'Placeholder: heal 1 wound on a damaged model in the active squad.' },
+};
+
+const WEAPON_FX = {
+  rifle:   { bursts: 3, dur: 540, tracer: '#e8d098', flash: '#d99838', width: 2.0, flashR: 0.36, shake: 0.4, smoke: 3, sparks: 7,  brass: true },
+  tech:    { bursts: 2, dur: 500, tracer: '#9ad0e0', flash: '#59a6bf', width: 1.9, flashR: 0.34, shake: 0.2, smoke: 1, sparks: 8,  brass: false },
+  heavy:   { bursts: 5, dur: 760, tracer: '#e6b868', flash: '#cf7c2b', width: 2.6, flashR: 0.52, shake: 2.4, smoke: 5, sparks: 10, brass: true },
+  ai:      { bursts: 3, dur: 520, tracer: '#d9736c', flash: '#b84239', width: 2.1, flashR: 0.38, shake: 1.0, smoke: 2, sparks: 8,  brass: false },
+  vehicle: { bursts: 2, dur: 700, tracer: '#f0dfae', flash: '#cf7525', width: 4.0, flashR: 0.85, shake: 5.5, smoke: 9, sparks: 16, brass: true },
+  frag:    { bursts: 1, dur: 740, tracer: '#2e333a', flash: '#d97b28', width: 3.0, flashR: 1.15, shake: 6.5, smoke: 14, sparks: 22, brass: false },
+};
+
+const TACT_COL = {
+  move:    '#5d84ab',
+  valid:   '#63a86b',
+  target:  '#c4493f',
+  blocked: '#d4a744',
+  out:     '#7d838a',
+  frag:    '#d97b38',
+  react:   '#6b9ac4',
+};
+
+const UNIT_KINDS = ['rifle', 'tech', 'heavy', 'ai', 'vehicle'];
+
+// ---------------------------------------------------------------------------
+// 2. CORE RULES & GEOMETRY (pure portable logic — zero DOM/Canvas globals)
+// ---------------------------------------------------------------------------
+let G;
+const d10 = () => 1 + Math.floor(Math.random() * 10);
+const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+const alive = f => f.dmg < f.d.hits;
+const mv = f => f.d.move + (G.fx.move === f.unit ? 2 : 0);
+const inBox = p => G.boxes.some(([a, b, c, d]) => p.x > a - R && p.x < c + R && p.y > b - R && p.y < d + R);
+const unitUp = u => G.figs.some(f => f.unit === u && alive(f));
+const canAct = t => G.units.some((o, u) => o === t && !G.done[u] && unitUp(u));
+const say = s => { G.log.unshift(s); G.log.length = Math.min(G.log.length, 7); };
+
+function segHitT(a, b, [x0, y0, x1, y1]) {
+  let t0 = 0, t1 = 1;
+  for (const [p, d, l, h] of [[a.x, b.x - a.x, x0, x1], [a.y, b.y - a.y, y0, y1]]) {
+    if (Math.abs(d) < 1e-6) {
+      if (p < l || p > h) return null;
+      continue;
+    }
+    let n = (l - p) / d;
+    let f = (h - p) / d;
+    if (n > f) [n, f] = [f, n];
+    t0 = Math.max(t0, n);
+    t1 = Math.min(t1, f);
+    if (t0 > t1) return null;
+  }
+  return t0;
+}
+const segHit = (a, b, box) => segHitT(a, b, box) !== null;
+
+function firstTallBlocker(a, b) {
+  let bestT = Infinity, bestBox = null;
+  for (const box of G.boxes) {
+    if (!box[4]) continue;
+    const t = segHitT(a, b, box);
+    if (t !== null && t < bestT) { bestT = t; bestBox = box; }
+  }
+  if (!bestBox) return null;
+  return { t: bestT, box: bestBox, p: { x: a.x + (b.x - a.x) * bestT, y: a.y + (b.y - a.y) * bestT } };
+}
+
+function visible(a, b) {
+  const L = dist(a, b) || 1;
+  const sx = -(b.y - a.y) / L;
+  const sy = (b.x - a.x) / L;
+  let n = 0;
+  for (let i = -5; i <= 5; i++) {
+    const p = { x: b.x + sx * R * i / 5, y: b.y + sy * R * i / 5 };
+    if (!G.boxes.some(x => x[4] && segHit(a, p, x))) n++;
+  }
+  return n / 11;
+}
+
+const free = (p, s) =>
+  p.x >= R && p.y >= R && p.x <= SIZE - R && p.y <= SIZE - R &&
+  !G.figs.some(f => f !== s && alive(f) && dist(p, f.p) < 2 * R);
+
+function evalMove(f, p) {
+  if (!f || !alive(f)) return { ok: false, reason: 'Model eliminated' };
+  if (f.moved) return { ok: false, reason: 'Already moved this activation' };
+  if (f.shot) return { ok: false, reason: 'Already shot this activation' };
+  const d = dist(f.p, p);
+  const maxM = mv(f);
+  if (d > maxM) return { ok: false, reason: `Out of move range (${d.toFixed(1)}" / ${maxM}")` };
+  if (p.x < R || p.y < R || p.x > SIZE - R || p.y > SIZE - R) return { ok: false, reason: 'Outside battlefield edge' };
+  if (G.figs.some(o => o !== f && alive(o) && dist(p, o.p) < 2 * R)) return { ok: false, reason: 'Destination occupied' };
+  if (G.boxes.some(([a, b, c, d2]) => segHit(f.p, p, [a - R, b - R, c + R, d2 + R]))) return { ok: false, reason: 'Blocked by terrain obstacle' };
+  return { ok: true, dist: d, max: maxM, reason: '' };
+}
+const canMove = (f, p) => evalMove(f, p).ok;
+
+function evalShot(a, b) {
+  if (!a || !b || !alive(a) || !alive(b) || a.team === b.team) {
+    return { status: 'invalid', dist: 0, vis: 0, cover: false, blocker: null, reason: 'Invalid target' };
+  }
+  const d = dist(a.p, b.p);
+  if (d > a.d.range) {
+    return { status: 'out_of_range', dist: d, vis: 0, cover: false, blocker: null, reason: `Out of weapon range (${d.toFixed(1)}" / ${a.d.range}")` };
+  }
+  const vis = visible(a.p, b.p);
+  if (vis <= 0) {
+    const blk = firstTallBlocker(a.p, b.p);
+    return { status: 'blocked', dist: d, vis: 0, cover: false, blocker: blk ? blk.p : { x: (a.p.x + b.p.x) / 2, y: (a.p.y + b.p.y) / 2 }, reason: 'LOS blocked by tall terrain' };
+  }
+  const lowCover = G.boxes.some(box => !box[4] && segHit(a.p, b.p, box));
+  return { status: 'valid', dist: d, vis, cover: vis < 1 || lowCover, blocker: null, reason: '' };
+}
+
+function evalFrag(a, b) {
+  if (!a || !b || !alive(a) || !alive(b) || a.team === b.team) {
+    return { status: 'invalid', dist: 0, vis: 0, blocker: null, reason: 'Pick an enemy target' };
+  }
+  const d = dist(a.p, b.p);
+  if (d > FRAG_RANGE) return { status: 'out_of_range', dist: d, vis: 0, blocker: null, reason: `Grenade out of range (${d.toFixed(1)}" / ${FRAG_RANGE}")` };
+  const vis = visible(a.p, b.p);
+  if (vis <= 0) {
+    const blk = firstTallBlocker(a.p, b.p);
+    return { status: 'blocked', dist: d, vis: 0, blocker: blk ? blk.p : { x: (a.p.x + b.p.x) / 2, y: (a.p.y + b.p.y) / 2 }, reason: 'Grenade LOS blocked by tall terrain' };
+  }
+  return { status: 'valid', dist: d, vis, blocker: null, reason: '' };
+}
+const canShoot = (a, b) => evalShot(a, b).status === 'valid';
+
+// Injectable hooks (clean bridge for rendering, audio, reactions & PSP port)
+let roller = async n => Array.from({ length: n }, d10);
+let wait = async () => {};
+let walk = async () => {};
+let fire = async () => {};
+let askReaction = async () => false;
+let onCombatOutcome = () => {};
+let onActivationEnd = () => {};
+let onSound = () => {};
+let notifyInvalid = () => {};
+
+// ---------------------------------------------------------------------------
+// 3. MATCH SIMULATION, ACTION / REACTION HOOKS & AI (placeholder rules)
+// ---------------------------------------------------------------------------
+async function initiative() {
+  let a, b;
+  do {
+    [a] = await roller(1, `Round ${G.round}: your initiative die (low goes first)`, true);
+    [b] = await roller(1, `Enemy initiative (you rolled ${a})`, false);
+  } while (a === b);
+  G.turn = a < b ? 0 : 1;
+  say(`Round ${G.round} initiative: you ${a}, AI ${b}`);
+  await wait(1400, a < b ? 'INITIATIVE: PLAYER FIRST' : 'INITIATIVE: ENEMY FIRST');
+}
+
+function cover(t, sx) {
+  let best, bs = -1e9;
+  for (let x = 0.7; x <= 23.3; x += 0.45) {
+    for (let y = 0.7; y <= 6.9; y += 0.35) {
+      const p = { x, y: t ? y : SIZE - y };
+      if (!free(p) || inBox(p)) continue;
+      const hid = G.boxes.some(b => segHit(p, { x, y: p.y + (t ? 2 : -2) }, b));
+      const s = (hid ? 8 : 0) - Math.abs(x - sx) + y * 0.01;
+      if (s > bs) { bs = s; best = p; }
+    }
+  }
+  return best;
+}
+
+async function start(me, foe, map, mine = 3, theirs = 3, deploy = false) {
+  G = {
+    fx: {},
+    tokens: 3,
+    used: {},
+    deploying: deploy,
+    map,
+    boxes: MAPS[map],
+    figs: [],
+    units: [],
+    done: [],
+    round: 1,
+    active: -1,
+    turn: -1,
+    score: [0, 0],
+    over: false,
+    log: [],
+    sel: null,
+    busy: false,
+  };
+  [[me, mine], [foe, theirs]].forEach(([fac, num], t) => {
+    const [m, sh, sk, ar] = FAC[fac];
+    const pick = Array.isArray(num) ? num : Array.from({ length: num }, (_, k) => k % 3);
+    for (let k = 0; k < pick.length; k++) {
+      const [name, n, hits, dm, ds, range, kind] = ROSTER[fac][pick[k]];
+      const u = G.units.push(t) - 1;
+      const dupPrior = pick.slice(0, k).filter(v => v === pick[k]).length;
+      const d = {
+        name: `${fac} ${name}${dupPrior ? ' ' + (dupPrior + 1) : ''}`,
+        hits, move: m + dm, shots: sh + ds, skill: sk, armour: ar, range, kind, n,
+      };
+      for (let i = 0; i < n; i++) {
+        G.figs.push({
+          team: t, unit: u, fac, d, lead: !i,
+          p: cover(t, 0.8 + k * 3.95 + (i % 3) * 1.25),
+          dmg: 0, moved: false, shot: false, overwatch: false,
+        });
+      }
+    }
+  });
+  if (!deploy) await initiative();
+}
+
+function select(u) {
+  if (G.over || G.active >= 0 || G.units[u] !== G.turn || G.done[u] || !unitUp(u)) return false;
+  G.active = u;
+  return true;
+}
+
+function move(f, p) {
+  if (G.over || f.unit !== G.active || f.moved || f.shot || !alive(f) || !canMove(f, p)) return false;
+  f.p = p;
+  f.moved = true;
+  f.overwatch = false;
+  onSound('move');
+  return true;
+}
+
+async function resolveShot(a, b, isReaction = false) {
+  const ev = evalShot(a, b);
+  if (ev.status !== 'valid') {
+    if (!isReaction) notifyInvalid(ev.reason);
+    return;
+  }
+  const g = G;
+  const coverFlag = ev.cover ? 1 : 0;
+  const focusBonus = g.fx.focus === a.unit ? 1 : 0;
+  const coverBonus = g.fx.cover === b.unit ? 1 : 0;
+  const apPenalty = g.fx.ap === a.unit ? 1 : 0;
+  const shotPenalty = isReaction ? 1 : 0; // Placeholder reaction modifier
+
+  g.busy = true;
+  if (isReaction) a.overwatch = false;
+  else a.shot = true;
+
+  await wait(420, isReaction ? `REACTION: ${a.d.name}` : `${a.d.name} ENGAGING`);
+  await fire(a, b, a.d.kind);
+
+  const shotCount = Math.max(1, a.d.shots - coverFlag + focusBonus - shotPenalty);
+  const roll = await roller(
+    shotCount,
+    `${isReaction ? '[REACTION] ' : ''}${a.d.name} fires at ${b.d.name}${coverFlag ? ' (cover)' : ''}: ${a.d.skill}+ hits, 10=2 hits`,
+    !a.team,
+    a.d.skill,
+    true
+  );
+  const hits = roll.reduce((s, r) => s + (r === 10 ? 2 : r >= a.d.skill ? 1 : 0), 0);
+  let arm = [];
+  if (hits) {
+    const armCount = Math.max(1, b.d.armour + coverBonus - apPenalty);
+    arm = await roller(armCount, `${hits} hit(s). ${b.d.name} armour: 7+ saves`, !b.team, 7, false);
+  }
+  const dmg = Math.max(0, hits - arm.filter(r => r >= 7).length);
+  b.dmg += dmg;
+  const killed = !alive(b);
+  if (killed && G.sel === b) G.sel = null;
+  onCombatOutcome(a, b, hits, dmg, killed, a.d.kind, isReaction);
+
+  await wait(1050, dmg ? (killed ? 'TARGET ELIMINATED' : `${dmg} WOUND${dmg > 1 ? 'S' : ''}`) : (hits ? 'ARMOUR HELD' : 'NO EFFECT'));
+  g.busy = false;
+  say(`${isReaction ? '[REACT] ' : ''}${a.d.name}: [${roll.join(' ')}] | save [${arm.join(' ') || '-'}] | dmg ${dmg}${killed ? ' KIA' : ''}`);
+  if (!g.figs.some(f => f.team === b.team && alive(f))) {
+    g.over = true;
+    g.score[a.team] += 10;
+  }
+}
+
+async function shoot(a, b) {
+  if (G.over || G.busy || a.unit !== G.active || a.shot) return;
+  await resolveShot(a, b, false);
+}
+
+// Placeholder reaction trigger when an enemy moves in LOS of an overwatch model
+async function checkPlayerReactions(enemy) {
+  if (G.over || !alive(enemy)) return;
+  for (const f of G.figs.filter(o => o.team === 0 && alive(o) && o.overwatch)) {
+    if (!canShoot(f, enemy)) continue;
+    onSound('react');
+    const go = await askReaction(f, enemy);
+    if (go && !G.over && alive(enemy) && alive(f)) {
+      await resolveShot(f, enemy, true);
+    }
+    break;
+  }
+}
+
+async function endActivation() {
+  if (G.over || G.busy || G.active < 0) return;
+  G.done[G.active] = true;
+  G.active = -1;
+  G.sel = null;
+  onActivationEnd();
+  if (canAct(1 - G.turn)) G.turn = 1 - G.turn;
+  if (canAct(G.turn)) return;
+  const n = [0, 0];
+  G.figs.forEach(f => {
+    if (alive(f) && dist(f.p, { x: 12, y: 12 }) <= ZONE) n[f.team]++;
+  });
+  if (n[0] !== n[1]) G.score[n[0] > n[1] ? 0 : 1]++;
+  if (G.round === 5) { G.over = true; return; }
+  G.round++;
+  G.done = [];
+  G.figs.forEach(f => { f.moved = f.shot = f.overwatch = false; });
+  G.fx = {};
+  G.turn = -1;
+  await initiative();
+}
+
+const target = f => G.figs.filter(e => canShoot(f, e)).sort((a, b) => dist(f.p, a.p) - dist(f.p, b.p))[0];
+
+async function aiActivate() {
+  const u = G.units.findIndex((o, idx) => o === G.turn && !G.done[idx] && unitUp(idx));
+  if (u < 0 || !select(u)) return;
+  for (const f of G.figs.filter(f => f.unit === u && alive(f))) {
+    if (!alive(f)) continue;
+    if (!target(f) || d10() > 6) {
+      const from = f.p;
+      let best, bs = -1e9;
+      for (let k = 0; k < 32; k++) {
+        const g = (k % 16) * Math.PI / 8;
+        const l = mv(f) * (k < 16 ? 0.99 : 0.5);
+        const p = { x: from.x + Math.cos(g) * l, y: from.y + Math.sin(g) * l };
+        if (!canMove(f, p)) continue;
+        f.p = p;
+        const s = -dist(p, { x: 12, y: 12 }) + (target(f) ? 6 : 0) + (d10() === 1 ? 8 : 0);
+        f.p = from;
+        if (s > bs) { bs = s; best = p; }
+      }
+      if (best && move(f, best)) {
+        await walk(f, from);
+        await checkPlayerReactions(f);
+        if (G.over || !alive(f)) break;
+        await wait(450);
+      }
+    }
+    const e = target(f);
+    if (e && alive(f)) await shoot(f, e);
+  }
+  await endActivation();
+}
+
+// ---------------------------------------------------------------------------
+// 4. WEB AUDIO TACTICAL SFX ENGINE (procedural, offline, zero dependencies)
+// ---------------------------------------------------------------------------
+const AUDIO = {
+  ctx: null,
+  noiseBuf: null,
+  enabled: true,
+  vol: 0.55,
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      const len = Math.floor(this.ctx.sampleRate * 0.6);
+      this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+  },
+  ready() {
+    if (!this.enabled || this.vol <= 0.001) return false;
+    this.unlock();
+    return Boolean(this.ctx && this.noiseBuf);
+  },
+  noise(t0, dur, filterType, freq, Q, gainPeak, decay = 1) {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const flt = ctx.createBiquadFilter();
+    flt.type = filterType;
+    flt.frequency.setValueAtTime(freq, t0);
+    flt.Q.setValueAtTime(Q, t0);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gainPeak * this.vol), t0 + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur * decay);
+    src.connect(flt).connect(g).connect(ctx.destination);
+    src.start(t0);
+    src.stop(t0 + dur + 0.04);
+  },
+  tone(t0, dur, type, f0, f1, gainPeak) {
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, t0);
+    if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gainPeak * this.vol), t0 + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.03);
+  },
+  play(id) {
+    if (!this.ready()) return;
+    const t = this.ctx.currentTime;
+    switch (id) {
+      case 'rifle':
+        for (let i = 0; i < 3; i++) {
+          const dt = i * 0.095;
+          this.noise(t + dt, 0.14, 'bandpass', 1400, 0.9, 0.48);
+          this.tone(t + dt, 0.07, 'triangle', 190, 58, 0.25);
+        }
+        break;
+      case 'heavy':
+        for (let i = 0; i < 5; i++) {
+          const dt = i * 0.115;
+          this.noise(t + dt, 0.18, 'lowpass', 950, 0.7, 0.62);
+          this.tone(t + dt, 0.09, 'sawtooth', 140, 42, 0.28);
+        }
+        break;
+      case 'tech':
+        for (let i = 0; i < 2; i++) {
+          const dt = i * 0.13;
+          this.tone(t + dt, 0.14, 'sawtooth', 1100, 220, 0.22);
+          this.noise(t + dt, 0.08, 'highpass', 2400, 1.5, 0.25);
+        }
+        break;
+      case 'ai':
+        for (let i = 0; i < 3; i++) {
+          const dt = i * 0.09;
+          this.tone(t + dt, 0.08, 'square', 520, 140, 0.18);
+          this.noise(t + dt, 0.09, 'bandpass', 1900, 2.0, 0.24);
+        }
+        break;
+      case 'vehicle':
+        for (let i = 0; i < 2; i++) {
+          const dt = i * 0.26;
+          this.tone(t + dt, 0.28, 'sine', 120, 28, 0.62);
+          this.noise(t + dt, 0.34, 'lowpass', 620, 0.5, 0.72);
+        }
+        break;
+      case 'frag':
+        this.tone(t, 0.12, 'triangle', 420, 210, 0.16);
+        this.noise(t + 0.05, 0.18, 'bandpass', 600, 1.2, 0.12);
+        break;
+      case 'explode':
+        this.tone(t, 0.55, 'sine', 105, 22, 0.85);
+        this.noise(t, 0.58, 'lowpass', 520, 0.5, 0.9);
+        this.noise(t + 0.04, 0.42, 'bandpass', 1300, 0.8, 0.35);
+        break;
+      case 'hit':
+        this.tone(t, 0.11, 'triangle', 140, 48, 0.36);
+        this.noise(t, 0.08, 'lowpass', 800, 1.0, 0.26);
+        break;
+      case 'save':
+        this.tone(t, 0.16, 'sine', 2400, 920, 0.22);
+        this.tone(t + 0.02, 0.1, 'triangle', 3200, 1500, 0.12);
+        break;
+      case 'miss':
+        this.noise(t, 0.09, 'highpass', 1700, 1.5, 0.15);
+        break;
+      case 'kill':
+        this.tone(t, 0.32, 'sawtooth', 95, 32, 0.34);
+        this.noise(t, 0.16, 'bandpass', 2400, 2.2, 0.18);
+        this.tone(t + 0.14, 0.09, 'sine', 1380, 1380, 0.12);
+        this.tone(t + 0.24, 0.11, 'sine', 1020, 1020, 0.12);
+        break;
+      case 'move':
+        this.noise(t, 0.16, 'bandpass', 520, 0.9, 0.14);
+        break;
+      case 'dice':
+        for (let i = 0; i < 4; i++) {
+          this.tone(t + i * 0.055, 0.03, 'square', 600 + Math.random() * 500, 300, 0.08);
+        }
+        break;
+      case 'token':
+        this.tone(t, 0.09, 'triangle', 520, 780, 0.22);
+        this.tone(t + 0.08, 0.18, 'sine', 780, 1040, 0.18);
+        break;
+      case 'react':
+        this.tone(t, 0.1, 'square', 880, 880, 0.16);
+        this.tone(t + 0.12, 0.14, 'square', 1180, 1180, 0.18);
+        break;
+      case 'error':
+        this.tone(t, 0.08, 'sawtooth', 160, 120, 0.18);
+        this.tone(t + 0.1, 0.1, 'sawtooth', 130, 95, 0.16);
+        break;
+      case 'ui':
+        this.tone(t, 0.04, 'triangle', 920, 620, 0.1);
+        break;
+    }
+  },
+};
+onSound = id => AUDIO.play(id);
+
+// ---------------------------------------------------------------------------
+// 5. STL / OBJ MESH LOADER & LOW-POLY SOFTWARE 3D RENDERER (offline)
+// ---------------------------------------------------------------------------
+const CUSTOM_MODELS = {}; // kind -> { name, tris: [[p0,p1,p2,nx,ny,nz], ...], count }
+const CUSTOM_CARD_IMGS = {}; // `${fac}:${idx}` or armour key -> object URL
+
+function normalizeMesh(rawTris, name) {
+  if (!rawTris.length) throw new Error('No triangles found in mesh');
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (const tri of rawTris) {
+    for (const p of tri) {
+      if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
+      if (p[2] < minZ) minZ = p[2]; if (p[2] > maxZ) maxZ = p[2];
+    }
+  }
+  const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2, baseY = minY;
+  const span = Math.max(1e-4, maxX - minX, maxY - minY, maxZ - minZ);
+  const scale = 1.65 / span;
+
+  // Decimate uniformly if huge so browser Canvas stays responsive
+  const step = rawTris.length > 2600 ? Math.ceil(rawTris.length / 2600) : 1;
+  const tris = [];
+  for (let i = 0; i < rawTris.length; i += step) {
+    const [a, b, c] = rawTris[i];
+    const p0 = [(a[0] - cx) * scale, (a[1] - baseY) * scale, (a[2] - cz) * scale];
+    const p1 = [(b[0] - cx) * scale, (b[1] - baseY) * scale, (b[2] - cz) * scale];
+    const p2 = [(c[0] - cx) * scale, (c[1] - baseY) * scale, (c[2] - cz) * scale];
+    const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
+    const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    tris.push({ p0, p1, p2, n: [nx / nl, ny / nl, nz / nl] });
+  }
+  return { name, tris, rawCount: rawTris.length, count: tris.length, decimated: step > 1 };
+}
+
+function parseSTL(buf, name) {
+  const view = new DataView(buf);
+  const isBinary = buf.byteLength >= 84 && (84 + view.getUint32(80, true) * 50) === buf.byteLength;
+  const tris = [];
+  if (isBinary) {
+    const n = view.getUint32(80, true);
+    let off = 84;
+    for (let i = 0; i < n; i++) {
+      // STL is typically Z-up -> map to Y-up (x, z, -y)
+      const a = [view.getFloat32(off + 12, true), view.getFloat32(off + 20, true), -view.getFloat32(off + 16, true)];
+      const b = [view.getFloat32(off + 24, true), view.getFloat32(off + 32, true), -view.getFloat32(off + 28, true)];
+      const c = [view.getFloat32(off + 36, true), view.getFloat32(off + 44, true), -view.getFloat32(off + 40, true)];
+      tris.push([a, b, c]);
+      off += 50;
+    }
+  } else {
+    const txt = new TextDecoder().decode(buf);
+    const re = /vertex\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)/g;
+    const verts = [];
+    let m;
+    while ((m = re.exec(txt)) !== null) {
+      verts.push([+m[1], +m[3], -(+m[2])]);
+      if (verts.length === 3) { tris.push([verts[0], verts[1], verts[2]]); verts.length = 0; }
+    }
+  }
+  return normalizeMesh(tris, name);
+}
+
+function parseOBJ(txt, name) {
+  const verts = [];
+  const tris = [];
+  for (const raw of txt.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line[0] === '#') continue;
+    const parts = line.split(/\s+/);
+    if (parts[0] === 'v' && parts.length >= 4) {
+      verts.push([+parts[1], +parts[2], +parts[3]]);
+    } else if (parts[0] === 'f' && parts.length >= 4) {
+      const idx = parts.slice(1).map(tok => {
+        const v = parseInt(tok.split('/')[0], 10);
+        return v < 0 ? verts.length + v : v - 1;
+      });
+      for (let i = 1; i + 1 < idx.length; i++) {
+        const a = verts[idx[0]], b = verts[idx[i]], c = verts[idx[i + 1]];
+        if (a && b && c) tris.push([a, b, c]);
+      }
+    }
+  }
+  return normalizeMesh(tris, name);
+}
+
+function hexToRgb(hex) {
+  const h = hex.replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function renderCustomMesh(ctx, mesh, px, py, scalePx, yaw, hexCol, alpha = 1) {
+  const [br, bg, bb] = hexToRgb(hexCol);
+  const co = Math.cos(yaw), si = Math.sin(yaw);
+  const proj = [];
+  for (const t of mesh.tris) {
+    const r = p => {
+      const rx = p[0] * co - p[2] * si;
+      const rz = p[0] * si + p[2] * co;
+      return [px + rx * scalePx, py - p[1] * scalePx + rz * scalePx * 0.42, rz];
+    };
+    const p0 = r(t.p0), p1 = r(t.p1), p2 = r(t.p2);
+    const nx = t.n[0] * co - t.n[2] * si;
+    const ny = t.n[1];
+    const nz = t.n[0] * si + t.n[2] * co;
+    // Simple directional sun light (top-front-left)
+    const lum = Math.max(0.28, Math.min(1.18, 0.38 + Math.max(0, nx * -0.4 + ny * 0.72 + nz * 0.45) * 0.78));
+    proj.push({ p0, p1, p2, z: (p0[2] + p1[2] + p2[2]) / 3, lum });
+  }
+  proj.sort((a, b) => a.z - b.z);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  for (const f of proj) {
+    const r = Math.min(255, Math.round(br * f.lum));
+    const g = Math.min(255, Math.round(bg * f.lum));
+    const b = Math.min(255, Math.round(bb * f.lum));
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.beginPath();
+    ctx.moveTo(f.p0[0], f.p0[1]);
+    ctx.lineTo(f.p1[0], f.p1[1]);
+    ctx.lineTo(f.p2[0], f.p2[1]);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// 6. PARTICLE, SHELL-CASING, WRECK & TOKEN FX ENGINE (capped, PSP-friendly)
+// ---------------------------------------------------------------------------
+const MAX_PARTICLES = 240;
+const MAX_DECALS = 24;
+const MAX_WRECKS = 28;
+const MAX_CASINGS = 32;
+let particles = [], fxRings = [], fxTexts = [], fxDecals = [], fxWrecks = [], fxCasings = [];
+let fxShot = null, shakeAmt = 0, hitStop = 0, flashAlpha = 0, pulseInvalid = null;
+let lastFxTime = performance.now();
+
+function clearFX() {
+  particles = []; fxRings = []; fxTexts = []; fxDecals = []; fxWrecks = []; fxCasings = [];
+  fxShot = null; shakeAmt = 0; hitStop = 0; flashAlpha = 0; pulseInvalid = null;
+}
+
+function addParticle(p) {
+  if (particles.length >= MAX_PARTICLES) particles.shift();
+  particles.push(p);
+}
+
+function spawnSparks(pos, h, count, col = '#f0cf82', speed = 3.2) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = speed * (0.4 + Math.random() * 0.95);
+    addParticle({ kind: 'spark', x: pos.x, y: pos.y, h: h + (Math.random() - 0.5) * 0.25, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vh: 1.6 + Math.random() * 2.6, life: 0, max: 0.26 + Math.random() * 0.26, size: 1.5 + Math.random() * 1.4, col });
+  }
+}
+
+function spawnDebris(pos, count, col = '#3d4146') {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 1.4 + Math.random() * 3.0;
+    addParticle({ kind: 'debris', x: pos.x, y: pos.y, h: 0.35 + Math.random() * 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vh: 2.2 + Math.random() * 2.4, life: 0, max: 0.55 + Math.random() * 0.4, size: 0.14 + Math.random() * 0.12, col });
+  }
+}
+
+function spawnDust(pos, count, col = '#8c867a', scale = 1) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = (0.35 + Math.random() * 1.25) * scale;
+    addParticle({ kind: 'smoke', x: pos.x + (Math.random() - 0.5) * 0.35, y: pos.y + (Math.random() - 0.5) * 0.35, h: 0.12 + Math.random() * 0.28, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vh: 0.65 + Math.random() * 1.1, life: 0, max: 0.58 + Math.random() * 0.55, size: (0.28 + Math.random() * 0.25) * scale, col });
+  }
+}
+
+function spawnCasings(pos, dirX, dirY, count = 3) {
+  const rx = -dirY, ry = dirX;
+  for (let i = 0; i < count; i++) {
+    const sp = 0.8 + Math.random() * 0.9;
+    fxCasings.push({
+      x: pos.x + rx * 0.2, y: pos.y + ry * 0.2, h: 0.95,
+      vx: rx * sp + (Math.random() - 0.5) * 0.5, vy: ry * sp + (Math.random() - 0.5) * 0.5,
+      vh: 1.5 + Math.random() * 0.9, life: 0, max: 4.5,
+    });
+    if (fxCasings.length > MAX_CASINGS) fxCasings.shift();
+  }
+}
+
+function spawnTokenFX(unitIdx, col = '#c79a42', label = 'TOKEN ACTIVE') {
+  for (const f of G.figs.filter(o => o.unit === unitIdx && alive(o))) {
+    fxRings.push({ x: f.p.x, y: f.p.y, h: 0.08, r0: 0.35, r1: 1.8, life: 0, max: 0.58, col });
+    fxRings.push({ x: f.p.x, y: f.p.y, h: 0.45, r0: 0.2, r1: 1.15, life: 0, max: 0.42, col: '#f4e3b8' });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      addParticle({ kind: 'spark', x: f.p.x + Math.cos(a) * 0.45, y: f.p.y + Math.sin(a) * 0.45, h: 0.2, vx: Math.cos(a) * 0.5, vy: Math.sin(a) * 0.5, vh: 2.6 + Math.random(), life: 0, max: 0.5, size: 1.9, col });
+    }
+  }
+  const lead = G.figs.find(o => o.unit === unitIdx && alive(o));
+  if (lead) spawnFloatingText(lead.p, label, col, 2.25);
+  flashAlpha = Math.max(flashAlpha, 0.06);
+}
+
+function spawnMuzzle(pos, dx, dy, prof) {
+  const baseAng = Math.atan2(dy, dx);
+  for (let i = 0; i < prof.smoke; i++) {
+    const a = baseAng + (Math.random() - 0.5) * 0.85;
+    const sp = 0.7 + Math.random() * 1.5;
+    addParticle({ kind: 'smoke', x: pos.x + dx * 0.55, y: pos.y + dy * 0.55, h: 0.95, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vh: 0.45 + Math.random() * 0.5, life: 0, max: 0.42 + Math.random() * 0.28, size: 0.22 + Math.random() * 0.16, col: '#9da3aa' });
+  }
+  fxRings.push({ x: pos.x + dx * 0.5, y: pos.y + dy * 0.5, h: 1.0, r0: 0.1, r1: prof.flashR * 1.35, life: 0, max: 0.16, col: prof.flash });
+  if (prof.brass) spawnCasings(pos, dx, dy, Math.min(4, prof.bursts));
+}
+
+function spawnExplosion(pos, radius = 2.0) {
+  onSound('explode');
+  fxRings.push({ x: pos.x, y: pos.y, h: 0.08, r0: 0.25, r1: radius * 1.4, life: 0, max: 0.52, col: '#d97b28' });
+  fxRings.push({ x: pos.x, y: pos.y, h: 0.35, r0: 0.15, r1: radius * 0.8, life: 0, max: 0.28, col: '#f5e2ad' });
+  spawnSparks(pos, 0.4, 24, '#f0cb72', 5.4);
+  spawnSparks(pos, 0.3, 14, '#c7572e', 3.6);
+  spawnDebris(pos, 9, '#2e3135');
+  spawnDust(pos, 12, '#4f5256', 1.6);
+  spawnDust(pos, 7, '#877e70', 1.15);
+  fxDecals.push({ x: pos.x, y: pos.y, r: radius * 0.68, life: 0, max: 35 });
+  if (fxDecals.length > MAX_DECALS) fxDecals.shift();
+  shakeAmt = Math.max(shakeAmt, 6.5);
+  flashAlpha = Math.max(flashAlpha, 0.22);
+}
+
+function spawnKillFX(f) {
+  onSound('kill');
+  spawnDebris(f.p, 10, f.d.kind === 'vehicle' ? '#33363b' : '#4a4339');
+  spawnSparks(f.p, 0.8, 16, '#c75534', 3.9);
+  spawnDust(f.p, 9, '#484a4f', 1.35);
+  fxRings.push({ x: f.p.x, y: f.p.y, h: 0.06, r0: 0.25, r1: 1.75, life: 0, max: 0.55, col: '#b84239' });
+  fxWrecks.push({ x: f.p.x, y: f.p.y, col: COL_DARK[f.fac], kind: f.d.kind, ang: Math.random() * Math.PI * 2, smokeT: 7.5 });
+  if (fxWrecks.length > MAX_WRECKS) fxWrecks.shift();
+  shakeAmt = Math.max(shakeAmt, f.d.kind === 'vehicle' ? 6.0 : 3.2);
+  flashAlpha = Math.max(flashAlpha, 0.14);
+  hitStop = 0.055;
+}
+
+function spawnFloatingText(pos, text, col = '#fff', h = 1.95) {
+  fxTexts.push({ x: pos.x, y: pos.y, h, text, col, life: 0, max: 1.25 });
+}
+
+function updateFX(dt) {
+  if (hitStop > 0) { hitStop = Math.max(0, hitStop - dt); return true; }
+  let active = false;
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life += dt;
+    if (p.life >= p.max) { particles.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.h += p.vh * dt;
+    if (p.kind === 'spark' || p.kind === 'debris') {
+      p.vh -= (p.kind === 'debris' ? 11 : 8.5) * dt;
+      if (p.h < 0.04) { p.h = 0.04; p.vh *= -0.32; p.vx *= 0.55; p.vy *= 0.55; }
+    } else {
+      p.vx *= 0.94; p.vy *= 0.94; p.vh *= 0.97;
+    }
+    active = true;
+  }
+  for (let i = fxCasings.length - 1; i >= 0; i--) {
+    const c = fxCasings[i];
+    c.life += dt;
+    if (c.life >= c.max) { fxCasings.splice(i, 1); continue; }
+    if (c.h > 0.03 || Math.abs(c.vh) > 0.1) {
+      c.x += c.vx * dt; c.y += c.vy * dt; c.h += c.vh * dt; c.vh -= 9.5 * dt;
+      if (c.h <= 0.03) { c.h = 0.03; c.vh *= -0.35; c.vx *= 0.45; c.vy *= 0.45; }
+    }
+    active = true;
+  }
+  for (const w of fxWrecks) {
+    if (w.smokeT > 0) {
+      w.smokeT -= dt;
+      if (Math.random() < dt * 2.2) {
+        addParticle({ kind: 'smoke', x: w.x + (Math.random() - 0.5) * 0.25, y: w.y + (Math.random() - 0.5) * 0.25, h: 0.22, vx: 0.15, vy: -0.05, vh: 0.65, life: 0, max: 1.1, size: 0.22, col: '#4a4d52' });
+      }
+      active = true;
+    }
+  }
+  for (let i = fxRings.length - 1; i >= 0; i--) {
+    fxRings[i].life += dt;
+    if (fxRings[i].life >= fxRings[i].max) fxRings.splice(i, 1); else active = true;
+  }
+  for (let i = fxTexts.length - 1; i >= 0; i--) {
+    fxTexts[i].life += dt; fxTexts[i].h += 0.9 * dt;
+    if (fxTexts[i].life >= fxTexts[i].max) fxTexts.splice(i, 1); else active = true;
+  }
+  for (let i = fxDecals.length - 1; i >= 0; i--) {
+    fxDecals[i].life += dt;
+    if (fxDecals[i].life >= fxDecals[i].max) fxDecals.splice(i, 1); else active = true;
+  }
+  if (pulseInvalid) {
+    pulseInvalid.t += dt;
+    if (pulseInvalid.t >= 0.7) pulseInvalid = null; else active = true;
+  }
+  if (shakeAmt > 0.05) { shakeAmt *= Math.pow(0.03, dt); active = true; } else shakeAmt = 0;
+  if (flashAlpha > 0.004) { flashAlpha *= Math.pow(0.004, dt); active = true; } else flashAlpha = 0;
+  return active;
+}
+
+// ---------------------------------------------------------------------------
+// 7. CANVAS 2D ISOMETRIC RENDERER (muted, realistic wargame look)
+// ---------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const c = $('c');
+const x = c.getContext('2d');
+let viewW = 800, viewH = 500, dpr = 1;
+let ang = Math.PI / 4, goal = ang, zoom = 1, zg = 1, S = 1;
+let hover = null, hoverGround = null, drag = null, pan = { x: 0, y: 0 };
+let busyAI = false, gen = 0, frag = false, panelKey = '', toastTimer = null;
+const keys = {};
+
+function tex(base, fn) {
+  const t = document.createElement('canvas'); t.width = t.height = 64;
+  const g = t.getContext('2d'); g.fillStyle = base; g.fillRect(0, 0, 64, 64); fn(g);
+  return x.createPattern(t, 'repeat');
+}
+const speck = g => { for (let i = 0; i < 650; i++) { g.fillStyle = i % 2 ? '#0004' : '#ffffff0d'; g.fillRect(Math.random() * 64, Math.random() * 64, 2, 2); } };
+const GROUND = tex('#3d4146', g => { speck(g); g.strokeStyle = '#0005'; g.strokeRect(0, 0, 64, 64); });
+const METAL  = tex('#575d64', g => { for (let i = 0; i < 64; i += 8) { g.fillStyle = '#0005'; g.fillRect(i, 0, 3, 64); g.fillStyle = '#ffffff14'; g.fillRect(i + 3, 0, 2, 64); } speck(g); });
+const WOOD   = tex('#69533b', g => { g.strokeStyle = '#2d2014'; g.lineWidth = 2; for (let i = 0; i < 64; i += 16) g.strokeRect(-2, i, 68, 16); speck(g); });
+const ROOF   = tex('#6e7378', g => { speck(g); g.strokeStyle = '#0003'; g.beginPath(); g.moveTo(0, 32); g.lineTo(64, 32); g.stroke(); });
+
+function syncCanvasSize() {
+  const cw = Math.max(1, c.clientWidth), ch = Math.max(1, c.clientHeight);
+  const ndpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cw !== viewW || ch !== viewH || ndpr !== dpr || c.width !== Math.round(cw * ndpr) || c.height !== Math.round(ch * ndpr)) {
+    viewW = cw; viewH = ch; dpr = ndpr;
+    c.width = Math.round(cw * ndpr); c.height = Math.round(ch * ndpr);
+  }
+}
+
+function showToast(msg, worldPos = null) {
+  onSound('error');
+  const el = $('toast'); el.textContent = msg; el.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 1900);
+  $('info').textContent = msg;
+  if (worldPos) pulseInvalid = { p: { x: worldPos.x, y: worldPos.y }, t: 0 };
+  draw();
+}
+
+notifyInvalid = msg => showToast(msg);
+onActivationEnd = () => { frag = false; };
+
+onCombatOutcome = (attacker, defender, hits, dmg, killed, kind, isReaction) => {
+  if (killed && hover === defender) hover = null;
+  if (killed) {
+    spawnKillFX(defender);
+    spawnFloatingText(defender.p, isReaction ? 'REACT KIA!' : `-${dmg} KIA`, '#e36459', 2.15);
+  } else if (dmg > 0) {
+    onSound('hit');
+    spawnSparks(defender.p, 1.0, 10, '#e39459', 3.4);
+    spawnFloatingText(defender.p, `-${dmg}`, '#e6a25e', 2.0);
+  } else if (hits > 0) {
+    onSound('save');
+    spawnSparks(defender.p, 1.05, 11, '#a9c7db', 2.9);
+    spawnFloatingText(defender.p, 'SAVED', '#98b8cc', 1.9);
+  } else {
+    onSound('miss');
+    const mp = { x: defender.p.x + (Math.random() - 0.5) * 0.9, y: defender.p.y + (Math.random() - 0.5) * 0.9 };
+    spawnDust(mp, 5, '#8f8778', 0.9);
+    spawnFloatingText(defender.p, 'MISS', '#9ea3a8', 1.85);
+  }
+};
+
+const roller_ui = (n, label, mine, need, aces) => new Promise(done => {
+  const my = gen, el = $('dice'); el.hidden = false;
+  const die = () => '<span class="d">?</span>';
+  el.innerHTML = `<b style="letter-spacing:0.6px">${label}</b><div>${Array.from({ length: n }, die).join('')}</div><button class="primary">${mine ? 'Roll' : 'Enemy rolling…'}</button>`;
+  const b = el.querySelector('button'), ds = [...el.querySelectorAll('.d')];
+  const go = () => {
+    if (my !== gen) return;
+    onSound('dice');
+    b.disabled = true; ds.forEach(d => { d.className = 'd roll'; });
+    const spin = setInterval(() => ds.forEach(d => { d.textContent = d10(); }), 65);
+    setTimeout(() => {
+      clearInterval(spin); if (my !== gen) return;
+      const r = ds.map(d10);
+      ds.forEach((d, i) => {
+        d.textContent = r[i];
+        d.className = 'd' + (need ? (aces && r[i] === 10 ? ' ace' : r[i] >= need ? ' win' : ' fail') : '');
+      });
+      b.disabled = false; b.textContent = 'Continue';
+      b.onclick = () => { onSound('ui'); el.hidden = true; done(r); };
+      if (!mine) setTimeout(() => { if (my === gen) b.onclick(); }, 1150);
+    }, 760);
+  };
+  if (mine) b.onclick = go; else { b.disabled = true; setTimeout(go, 360); }
+});
+roller = roller_ui;
+
+askReaction = (reactor, enemy) => new Promise(done => {
+  const my = gen, el = $('reactModal'); el.hidden = false;
+  el.innerHTML = `<b style="color:#9fc4e6;letter-spacing:1.2px">REACTION WINDOW (PLACEHOLDER)</b><p style="font:12px var(--font-mono);color:#c6ccd2">${reactor.d.name} has LOS on moving ${enemy.d.name} (${dist(reactor.p, enemy.p).toFixed(1)}").<br>Fire snap shot (-1 shot die) or hold?</p><button id="rxFire" class="react-btn armed">React · Snap Shot</button><button id="rxHold">Hold</button>`;
+  const finish = ans => { if (my !== gen) return; onSound('ui'); el.hidden = true; done(ans); };
+  $('rxFire').onclick = () => finish(true);
+  $('rxHold').onclick = () => finish(false);
+});
+
+const tween = (ms, step) => new Promise(done => {
+  const my = gen, t0 = performance.now();
+  (function frame(now) {
+    if (my !== gen) return;
+    const t = Math.max(0, Math.min(1, (now - t0) / ms));
+    step(t); draw();
+    if (t < 1) requestAnimationFrame(frame); else done();
+  })(t0);
+});
+
+walk = (f, from) => {
+  const to = f.p; f.p = from;
+  return tween(850, t => {
+    const e = t * t * (3 - 2 * t);
+    f.p = t < 1 ? { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e } : to;
+  });
+};
+
+fire = async (a, b, kind = 'rifle') => {
+  const prof = WEAPON_FX[kind] || WEAPON_FX.rifle;
+  const L = dist(a.p, b.p) || 1;
+  const dx = (b.p.x - a.p.x) / L, dy = (b.p.y - a.p.y) / L;
+  onSound(kind);
+  if (kind === 'frag') {
+    let lastSmoke = 0;
+    await tween(prof.dur, t => {
+      fxShot = { a, b, t, kind, prof };
+      if (t - lastSmoke > 0.08) {
+        lastSmoke = t;
+        addParticle({ kind: 'smoke', x: a.p.x + (b.p.x - a.p.x) * t, y: a.p.y + (b.p.y - a.p.y) * t, h: 1.0 + Math.sin(t * Math.PI) * 3.1, vx: 0, vy: 0, vh: 0.35, life: 0, max: 0.45, size: 0.16, col: '#9da3aa' });
+      }
+    });
+    fxShot = null; spawnExplosion(b.p, FRAG_RADIUS); draw(); return;
+  }
+  spawnMuzzle(a.p, dx, dy, prof);
+  shakeAmt = Math.max(shakeAmt, prof.shake);
+  let impacted = false;
+  await tween(prof.dur, t => {
+    fxShot = { a, b, t, kind, prof };
+    if (!impacted && t >= 0.45) {
+      impacted = true;
+      if (kind === 'vehicle') spawnExplosion(b.p, 1.35);
+      else {
+        spawnSparks(b.p, 1.0, prof.sparks, prof.tracer, kind === 'heavy' ? 3.8 : 2.9);
+        spawnDust(b.p, kind === 'heavy' ? 5 : 3, '#8f8778', kind === 'heavy' ? 1.0 : 0.7);
+      }
+    }
+  });
+  fxShot = null; draw();
+};
+
+wait = (ms, msg) => new Promise(done => {
+  const my = gen, el = $('banner');
+  if (msg) { el.textContent = msg; el.hidden = false; }
+  draw();
+  setTimeout(function end() {
+    if (my !== gen) return;
+    if (!$('menu').hidden) return setTimeout(end, 300);
+    el.hidden = true; done();
+  }, ms);
+});
+
+const iso = (p, h = 0) => {
+  const dx = p.x - 12 - pan.x, dy = p.y - 12 - pan.y, co = Math.cos(ang), si = Math.sin(ang);
+  return [viewW / 2 + (dx * co - dy * si) * S, viewH / 2 + ((dx * si + dy * co) * 0.55 - h * 0.8) * S];
+};
+const unIso = (px, py) => {
+  const u = (px - viewW / 2) / S, v = (py - viewH / 2) / S / 0.55, co = Math.cos(ang), si = Math.sin(ang);
+  return { x: 12 + pan.x + u * co + v * si, y: 12 + pan.y - u * si + v * co };
+};
+
+function poly(pts, fill, stroke = '#0008', lw = 1) {
+  x.beginPath(); pts.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.closePath();
+  if (fill) { x.fillStyle = fill; x.fill(); }
+  if (stroke) { x.strokeStyle = stroke; x.lineWidth = lw; x.stroke(); x.lineWidth = 1; }
+}
+const ring = (p, r, h = 0, segs = 40) => Array.from({ length: segs }, (_, i) => {
+  const th = (i / segs) * Math.PI * 2;
+  return iso({ x: p.x + r * Math.cos(th), y: p.y + r * Math.sin(th) }, h);
+});
+function strokeRing(p, r, col, lw = 2, dash = [], h = 0, segs = 48) {
+  x.save(); x.strokeStyle = col; x.lineWidth = lw; x.setLineDash(dash); x.beginPath();
+  ring(p, r, h, segs).forEach((pt, i) => (i ? x.lineTo(pt[0], pt[1]) : x.moveTo(pt[0], pt[1])));
+  x.closePath(); x.stroke(); x.restore();
+}
+function drawLabel(px, py, text, fg = '#ecefe8', bg = '#12151ae6') {
+  x.save(); x.font = '600 10.5px ' + getComputedStyle(document.documentElement).getPropertyValue('--font-mono');
+  const tw = x.measureText(text).width, padX = 5, h = 16;
+  x.fillStyle = bg; x.fillRect(px - tw / 2 - padX, py - h / 2, tw + padX * 2, h);
+  x.strokeStyle = '#ffffff26'; x.strokeRect(px - tw / 2 - padX, py - h / 2, tw + padX * 2, h);
+  x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(text, px, py + 0.5); x.restore();
+}
+function drawCross(pt, col, r = 6) {
+  x.save(); x.strokeStyle = col; x.lineWidth = 2.4; x.beginPath();
+  x.moveTo(pt[0] - r, pt[1] - r); x.lineTo(pt[0] + r, pt[1] + r);
+  x.moveTo(pt[0] + r, pt[1] - r); x.lineTo(pt[0] - r, pt[1] + r);
+  x.stroke(); x.restore();
+}
+function getPreviewUnitModel() {
+  if (G.deploying) return G.sel;
+  if (G.sel && alive(G.sel)) return G.sel;
+  if (G.turn === 0 && G.active < 0 && hover && !hover.team && alive(hover) && !G.done[hover.unit]) return hover;
+  return null;
+}
+
+function draw() {
+  if (!G) return;
+  syncCanvasSize();
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.clearRect(0, 0, viewW, viewH);
+
+  if (shakeAmt > 0.1) x.translate((Math.random() - 0.5) * shakeAmt * 2, (Math.random() - 0.5) * shakeAmt * 2);
+
+  S = Math.min(viewW / 34, viewH / 22) * zoom;
+  const o = iso({ x: 0, y: 0 }), ux = iso({ x: 1, y: 0 }), uy = iso({ x: 0, y: 1 });
+  GROUND.setTransform(new DOMMatrix([(ux[0] - o[0]) / 16, (ux[1] - o[1]) / 16, (uy[0] - o[0]) / 16, (uy[1] - o[1]) / 16, o[0], o[1]]));
+  for (const t of [METAL, WOOD, ROOF]) t.setTransform(new DOMMatrix([1, 0, 0, 1, o[0], o[1]]));
+
+  const th = THEME[G.map];
+  const quad = (a, b, c2, d) => [[a, b], [c2, b], [c2, d], [a, d]].map(([p, q]) => iso({ x: p, y: q }));
+  c.style.background = th.sky;
+  poly(quad(0, 0, 24, 24), th.ground, '#000c', 2);
+  x.globalAlpha = 0.34; poly(quad(0, 0, 24, 24), G.map === 'Yacht Deck' ? WOOD : GROUND, null); x.globalAlpha = 1;
+
+  // Faint tactical tabletop grid
+  x.save(); x.strokeStyle = '#0003'; x.lineWidth = 1;
+  for (let i = 2; i < SIZE; i += 2) {
+    const a1 = iso({ x: i, y: 0 }), b1 = iso({ x: i, y: SIZE });
+    const a2 = iso({ x: 0, y: i }), b2 = iso({ x: SIZE, y: i });
+    x.beginPath(); x.moveTo(a1[0], a1[1]); x.lineTo(b1[0], b1[1]); x.moveTo(a2[0], a2[1]); x.lineTo(b2[0], b2[1]); x.stroke();
+  }
+  x.restore();
+  th.flat.forEach(([a, b, c2, d, col]) => poly(quad(a, b, c2, d), col, '#0004'));
+
+  // Cast soft directional ground shadows for terrain boxes
+  for (const [a, b, cc, d, t] of G.boxes) {
+    const sh = t ? 1.45 : 0.45;
+    poly([[a + sh, b + sh], [cc + sh, b + sh], [cc + sh, d + sh], [a + sh, d + sh]].map(([p, q]) => iso({ x: p, y: q })), '#00000038', null);
+  }
+
+  // Objective zone
+  poly(ring({ x: 12, y: 12 }, ZONE), '#c79a4224', '#c79a4288', 1.5);
+  strokeRing({ x: 12, y: 12 }, ZONE * 0.6, '#c79a4244', 1, [4, 4], 0.01, 32);
+
+  // Scorch craters & decals
+  for (const dec of fxDecals) {
+    const a = Math.max(0, 1 - dec.life / dec.max) * 0.52;
+    x.globalAlpha = a;
+    poly(ring({ x: dec.x, y: dec.y }, dec.r, 0.01, 20), '#111214', null);
+    x.globalAlpha = a * 0.6;
+    poly(ring({ x: dec.x, y: dec.y }, dec.r * 0.52, 0.01, 14), '#09090b', null);
+    x.globalAlpha = 1;
+  }
+
+  // Persistent fallen / wreck markers
+  for (const w of fxWrecks) {
+    const wp = iso({ x: w.x, y: w.y }, 0.03);
+    x.save(); x.translate(wp[0], wp[1]); x.rotate(Math.sin(w.ang) * 0.3);
+    x.fillStyle = '#0009'; x.beginPath(); x.ellipse(0, 0, S * 0.55, S * 0.25, 0, 0, Math.PI * 2); x.fill();
+    x.fillStyle = w.col;
+    if (w.kind === 'vehicle') { x.fillRect(-S * 0.65, -S * 0.3, S * 1.3, S * 0.55); x.fillStyle = '#191b1f'; x.fillRect(-S * 0.2, -S * 0.45, S * 0.5, S * 0.25); }
+    else { x.fillRect(-S * 0.35, -S * 0.14, S * 0.7, S * 0.24); x.fillStyle = '#181a1d'; x.fillRect(-S * 0.1, -S * 0.2, S * 0.4, S * 0.1); }
+    x.restore();
+  }
+
+  // Ejected brass shell casings
+  x.fillStyle = '#c9a653';
+  for (const cs of fxCasings) {
+    const pt = iso({ x: cs.x, y: cs.y }, cs.h);
+    x.globalAlpha = Math.max(0, 1 - cs.life / cs.max);
+    x.fillRect(pt[0] - 1, pt[1] - 1, 2.5, 1.5);
+  }
+  x.globalAlpha = 1;
+
+  if (G.deploying) poly(quad(0, DEPLOY_Y_PLAYER, 24, 24), '#5c99632b', '#63a86baa', 2);
+
+  const showRanges = $('toggleRange').checked;
+  const s = G.sel && alive(G.sel) ? G.sel : null;
+  const preview = getPreviewUnitModel();
+  const isRO = preview && preview !== s;
+  const targetEval = new Map();
+  if (preview && !preview.team && !G.deploying) {
+    for (const e of G.figs) if (e.team && alive(e)) targetEval.set(e, frag ? evalFrag(preview, e) : evalShot(preview, e));
+  }
+
+  if (preview && !G.deploying && showRanges) {
+    if (!preview.moved && !preview.shot && !G.done[preview.unit]) {
+      x.save(); x.fillStyle = isRO ? 'rgba(93,132,171,0.06)' : 'rgba(93,132,171,0.12)';
+      x.beginPath(); ring(preview.p, mv(preview), 0.02, 56).forEach((pt, i) => (i ? x.lineTo(pt[0], pt[1]) : x.moveTo(pt[0], pt[1])));
+      x.closePath(); x.fill(); x.restore();
+      strokeRing(preview.p, mv(preview), isRO ? '#5d84ab88' : TACT_COL.move, isRO ? 1.5 : 2.1, isRO ? [6, 5] : [], 0.02, 56);
+    }
+    if (frag && preview === s) {
+      x.save(); x.fillStyle = 'rgba(217,123,56,0.09)';
+      x.beginPath(); ring(preview.p, FRAG_RANGE, 0.02, 56).forEach((pt, i) => (i ? x.lineTo(pt[0], pt[1]) : x.moveTo(pt[0], pt[1])));
+      x.closePath(); x.fill(); x.restore();
+      strokeRing(preview.p, FRAG_RANGE, TACT_COL.frag, 2.2, [8, 5], 0.02, 56);
+    } else if (!preview.shot && !G.done[preview.unit]) {
+      strokeRing(preview.p, preview.d.range, isRO ? 'rgba(196,73,63,0.26)' : 'rgba(196,73,63,0.44)', 1.5, [8, 6], 0.02, 64);
+    }
+  }
+  if (preview) {
+    for (const m of G.figs) if (m !== preview && m.unit === preview.unit && alive(m)) strokeRing(m.p, R * 1.24, '#e5e0cf77', 1.4, [3, 3], 0.02, 24);
+  }
+  if (frag && s && !G.deploying) {
+    const bp = hover && hover.team && alive(hover) ? hover.p : hoverGround;
+    if (bp) {
+      const okF = dist(s.p, bp) <= FRAG_RANGE && visible(s.p, bp) > 0;
+      x.save(); x.fillStyle = okF ? 'rgba(217,123,56,0.22)' : 'rgba(212,167,68,0.12)';
+      x.beginPath(); ring(bp, FRAG_RADIUS, 0.03, 36).forEach((pt, i) => (i ? x.lineTo(pt[0], pt[1]) : x.moveTo(pt[0], pt[1])));
+      x.closePath(); x.fill(); x.restore();
+      strokeRing(bp, FRAG_RADIUS, okF ? TACT_COL.frag : TACT_COL.blocked, 2, [5, 4], 0.03, 36);
+    }
+  }
+  if (preview && !preview.team && !G.deploying && showRanges && (!preview.shot || frag)) {
+    for (const [e, ev] of targetEval.entries()) {
+      if (ev.status === 'valid') { strokeRing(e.p, R * 1.40, '#000c', 5.0, [], 0.03, 28); strokeRing(e.p, R * 1.40, TACT_COL.target, 2.6, [], 0.03, 28); }
+      else if (ev.status === 'blocked') { strokeRing(e.p, R * 1.38, '#000c', 4.6, [], 0.03, 28); strokeRing(e.p, R * 1.38, TACT_COL.blocked, 2.3, [5, 4], 0.03, 28); }
+      else if (ev.status === 'out_of_range') { strokeRing(e.p, R * 1.30, '#0009', 3.4, [], 0.03, 24); strokeRing(e.p, R * 1.30, TACT_COL.out, 1.8, [3, 4], 0.03, 24); }
+    }
+  }
+
+  // Depth-sorted terrain (with directional face shading) & miniatures
+  const depth = p => (p.x - 12) * Math.sin(ang) + (p.y - 12) * Math.cos(ang);
+  const items = G.boxes.map(([a, b, cc, d, t, col]) => ({
+    z: depth({ x: (a + cc) / 2, y: (b + d) / 2 }),
+    draw() {
+      const h = t ? 2.5 : 0.8;
+      const q = [{ x: a, y: b }, { x: cc, y: b }, { x: cc, y: d }, { x: a, y: d }];
+      q.map((p, i) => [p, q[(i + 1) % 4], i])
+        .sort((m, n) => depth(m[0]) + depth(m[1]) - depth(n[0]) - depth(n[1]))
+        .forEach(([p, r, idx]) => {
+          const face = [iso(p), iso(r), iso(r, h), iso(p, h)];
+          poly(face, col, '#0008');
+          x.globalAlpha = 0.42; poly(face, col === N_ ? WOOD : METAL, null); x.globalAlpha = 1;
+          // Directional sunlight shade (two darker sides)
+          x.fillStyle = idx === 1 || idx === 2 ? '#00000048' : '#00000018';
+          poly(face, x.fillStyle, null);
+        });
+      const top = q.map(p => iso(p, h));
+      poly(top, col, '#0007');
+      x.globalAlpha = 0.28; poly(top, col === N_ ? WOOD : ROOF, null); x.globalAlpha = 1;
+      poly(top, '#ffffff0e', null);
+    },
+  }));
+
+  G.figs.filter(alive).forEach(f => items.push({
+    z: depth(f.p),
+    draw() {
+      const col = COL[f.fac], dark = COL_DARK[f.fac], k = f.d.kind;
+      const [px, py] = iso(f.p), u = S * (k === 'heavy' ? 1.2 : 1), dir = f.team ? 1 : -1;
+      x.globalAlpha = G.done[f.unit] ? 0.58 : 1;
+      // Ground shadow + base bevel
+      poly(ring({ x: f.p.x + 0.14, y: f.p.y + 0.14 }, R * 1.02), '#0006', null);
+      poly(ring(f.p, R), '#16181c', col, 2.5);
+      if (f.overwatch) strokeRing(f.p, R * 1.32, TACT_COL.react, 2, [4, 3], 0.04, 24);
+
+      const customMesh = CUSTOM_MODELS[k];
+      if (customMesh) {
+        renderCustomMesh(x, customMesh, px, py, S * 0.95, ang + (f.team ? Math.PI : 0), col, x.globalAlpha);
+      } else {
+        const box = (a, b, w, h, fc) => { x.fillStyle = fc; x.fillRect(px + a * u, py + b * u, w * u, h * u); };
+        const dot = (a, b, r, fc) => { x.fillStyle = fc; x.beginPath(); x.arc(px + a * u, py + b * u, r * u, 0, Math.PI * 2); x.fill(); };
+        if (k === 'vehicle') {
+          box(-0.98, -0.5, 1.96, 0.45, '#1b1d21');
+          box(-0.92, -0.92, 1.84, 0.55, col);
+          box(-0.88, -0.62, 1.76, 0.18, dark);
+          box(-0.44, -1.32, 0.88, 0.44, col);
+          box(dir > 0 ? 0.18 : -1.25, -1.22, 1.08, 0.13, '#17191d');
+          box(dir > 0 ? 1.16 : -1.32, -1.26, 0.16, 0.21, '#26292f');
+          for (const a of [-0.62, -0.2, 0.22, 0.64]) dot(a, -0.14, 0.2, '#22252a');
+        } else if (k === 'ai') {
+          box(-0.42, -0.62, 0.14, 0.62, '#4f5459'); box(0.28, -0.62, 0.14, 0.62, '#4f5459');
+          poly([[px - 0.52 * u, py - 1.24 * u], [px + 0.52 * u, py - 1.24 * u], [px + 0.27 * u, py - 0.55 * u], [px - 0.27 * u, py - 0.55 * u]], col, '#0008');
+          box(-0.22, -1.56, 0.44, 0.32, '#272a30'); dot(0, -1.4, 0.08, '#d45147');
+          box(dir > 0 ? -0.1 : -0.82, -0.95, 0.92, 0.18, '#141619');
+        } else {
+          // Boots + trousers + plate carrier + pouches + matte helmet + NVG mount + backpack + distinct weapon
+          box(-0.27, -0.56, 0.21, 0.54, '#24272c'); box(0.06, -0.56, 0.21, 0.54, '#24272c');
+          box(-0.28, -0.12, 0.22, 0.14, '#141619'); box(0.06, -0.12, 0.22, 0.14, '#141619');
+          box(-0.34, -1.26, 0.68, 0.72, col);
+          box(-0.34, -1.16, 0.68, 0.42, dark); // tactical vest
+          box(-0.29, -0.88, 0.18, 0.14, '#2e3034'); box(0.11, -0.88, 0.18, 0.14, '#2e3034'); // mag pouches
+          dot(0, -1.46, 0.24, '#272b2d'); // matte helmet
+          box(-0.15, -1.53, 0.30, 0.09, f.lead ? '#e3c878' : '#70848a'); // visor/NVG tint
+          if (k === 'heavy') {
+            box(-0.56, -1.32, 0.22, 0.38, col); box(0.34, -1.32, 0.22, 0.38, col);
+            box(dir > 0 ? -0.05 : -1.05, -0.98, 1.1, 0.21, '#141619'); // MG receiver/barrel
+            box(dir > 0 ? 0.25 : -0.45, -0.78, 0.2, 0.22, '#3a3d33'); // ammo box
+          } else if (k === 'tech') {
+            box(-0.38, -1.22, 0.14, 0.55, '#3b3e42'); // comms pack
+            box(0.24, -2.02, 0.05, 0.8, '#8a9196'); dot(0.26, -2.02, 0.07, '#c79a42'); // antenna
+            box(dir > 0 ? -0.04 : -0.92, -1.0, 0.96, 0.11, '#141619'); // long DMR/precision barrel
+            box(dir > 0 ? 0.12 : -0.35, -1.11, 0.26, 0.1, '#262b30'); // optic
+          } else {
+            box(dir > 0 ? -0.02 : -0.78, -0.99, 0.8, 0.12, '#141619'); // carbine/rifle
+            box(dir > 0 ? 0.18 : -0.28, -0.88, 0.1, 0.18, '#26292d'); // mag
+          }
+        }
+      }
+      x.globalAlpha = 1;
+      if (f.team) { x.fillStyle = '#d9dcd6'; x.beginPath(); x.arc(px, py + 0.3 * u, 0.1 * u, 0, Math.PI * 2); x.fill(); }
+      if (f === s) strokeRing(f.p, R * 1.4, '#f3e7c4', 2);
+      if (f.dmg > 0) {
+        const bw = 0.9 * u, bh = Math.max(3, 0.1 * u), by = py - (k === 'tech' ? 2.25 : 1.88) * u;
+        x.fillStyle = '#000c'; x.fillRect(px - bw / 2, by, bw, bh);
+        const fr = Math.max(0, (f.d.hits - f.dmg) / f.d.hits);
+        x.fillStyle = fr > 0.5 ? '#63a86b' : '#c4493f';
+        x.fillRect(px - bw / 2 + 1, by + 1, Math.max(0, (bw - 2) * fr), Math.max(1, bh - 2));
+      }
+    },
+  }));
+  items.sort((a, b) => a.z - b.z).forEach(i => i.draw());
+
+  if (pulseInvalid) {
+    const k = pulseInvalid.t / 0.7;
+    strokeRing(pulseInvalid.p, R * (0.9 + k * 1.1), `rgba(196,73,63,${1 - k})`, 3, [], 0.05, 24);
+  }
+  if (drag && drag.f && drag.moved) {
+    const res = evalMove(drag.f, drag.p), col = res.ok ? TACT_COL.valid : TACT_COL.target;
+    const p0 = iso(drag.f.p, 0.05), p1 = iso(drag.p, 0.05);
+    x.save(); x.strokeStyle = col; x.lineWidth = 2.4; x.setLineDash(res.ok ? [6, 4] : [3, 4]);
+    x.beginPath(); x.moveTo(p0[0], p0[1]); x.lineTo(p1[0], p1[1]); x.stroke(); x.restore();
+    poly(ring(drag.p, R, 0.03), res.ok ? '#63a86b55' : '#c4493f55', col, 2);
+    drawLabel(p1[0], p1[1] - 24, res.ok ? `${dist(drag.f.p, drag.p).toFixed(1)}" / ${mv(drag.f)}"` : res.reason, res.ok ? '#e3f5e6' : '#f7d5d2', res.ok ? '#1c3320ee' : '#3e1a18ee');
+  }
+  if (drag && drag.place && drag.invalidPos) {
+    const ip = iso(drag.invalidPos, 0.05);
+    poly(ring(drag.invalidPos, R, 0.03), '#c4493f55', TACT_COL.target, 2);
+    drawLabel(ip[0], ip[1] - 22, drag.invalidReason || 'Invalid spot', '#f7d5d2', '#3e1a18ee');
+  }
+  if (preview && hover && hover.team && alive(hover) && !G.deploying && !G.busy && !fxShot) {
+    const ev = targetEval.get(hover);
+    if (ev) {
+      const aPt = iso(preview.p, 1.0), bPt = iso(hover.p, 1.0);
+      if (ev.status === 'valid') {
+        x.save(); x.strokeStyle = frag ? TACT_COL.frag : TACT_COL.target; x.lineWidth = 2.4;
+        x.beginPath(); x.moveTo(aPt[0], aPt[1]); x.lineTo(bPt[0], bPt[1]); x.stroke(); x.restore();
+        drawLabel((aPt[0] + bPt[0]) / 2, (aPt[1] + bPt[1]) / 2 - 14, frag ? `FRAG ${ev.dist.toFixed(1)}"` : `${ev.dist.toFixed(1)}"${ev.cover ? ' · COVER' : ' · CLEAR'}`, '#f3eee0', frag ? '#4f2912ee' : (ev.cover ? '#403318ee' : '#421916ee'));
+      } else if (ev.status === 'blocked') {
+        const blkPt = iso(ev.blocker, 1.0);
+        x.save(); x.strokeStyle = TACT_COL.blocked; x.lineWidth = 2.2; x.setLineDash([6, 5]);
+        x.beginPath(); x.moveTo(aPt[0], aPt[1]); x.lineTo(blkPt[0], blkPt[1]); x.stroke();
+        x.strokeStyle = '#d4a74455'; x.setLineDash([2, 5]);
+        x.beginPath(); x.moveTo(blkPt[0], blkPt[1]); x.lineTo(bPt[0], bPt[1]); x.stroke(); x.restore();
+        drawCross(blkPt, TACT_COL.blocked, 7);
+        drawLabel(bPt[0], bPt[1] - 28, `LOS BLOCKED (${ev.dist.toFixed(1)}")`, '#f5e4bc', '#3e3116ee');
+      } else if (ev.status === 'out_of_range') {
+        x.save(); x.strokeStyle = '#7d838a88'; x.lineWidth = 1.5; x.setLineDash([4, 5]);
+        x.beginPath(); x.moveTo(aPt[0], aPt[1]); x.lineTo(bPt[0], bPt[1]); x.stroke(); x.restore();
+        drawLabel(bPt[0], bPt[1] - 28, `OUT OF RANGE (${ev.dist.toFixed(1)}" / ${frag ? FRAG_RANGE : preview.d.range}")`, '#d0d3d6', '#22262bee');
+      }
+    }
+  }
+
+  // Active projectile / grenade FX
+  if (fxShot) {
+    const { a, b, t, kind, prof } = fxShot;
+    if (kind === 'frag') {
+      const px = a.p.x + (b.p.x - a.p.x) * t, py = a.p.y + (b.p.y - a.p.y) * t, ph = 1.0 + Math.sin(t * Math.PI) * 3.1;
+      const gPos = iso({ x: px, y: py }, ph), shPos = iso({ x: px, y: py }, 0.05);
+      x.fillStyle = '#0007'; x.beginPath(); x.ellipse(shPos[0], shPos[1], S * 0.2, S * 0.1, 0, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#2b3036'; x.beginPath(); x.arc(gPos[0], gPos[1], Math.max(3.5, S * 0.17), 0, Math.PI * 2); x.fill();
+      x.strokeStyle = '#d97b38'; x.lineWidth = 1.4; x.stroke(); x.lineWidth = 1;
+    } else {
+      const m = iso(a.p, 1.0), n = iso(b.p, 1.0);
+      x.save(); x.lineWidth = prof.width;
+      for (let i = 0; i < prof.bursts; i++) {
+        const k = t * (prof.bursts + 1) - i * 0.85;
+        if (k > 0 && k < 1) {
+          const atV = v => [m[0] + (n[0] - m[0]) * v, m[1] + (n[1] - m[1]) * v];
+          const p0 = atV(k), p1 = atV(Math.min(1, k + 0.18));
+          x.strokeStyle = prof.tracer; x.beginPath(); x.moveTo(p0[0], p0[1]); x.lineTo(p1[0], p1[1]); x.stroke();
+          if (k < 0.3) {
+            x.fillStyle = prof.flash; x.beginPath(); x.arc(m[0], m[1], S * prof.flashR * (1 - k * 2.5), 0, Math.PI * 2); x.fill();
+            x.fillStyle = '#fff8e0'; x.beginPath(); x.arc(m[0], m[1], S * prof.flashR * 0.42 * (1 - k * 2.5), 0, Math.PI * 2); x.fill();
+          }
+          if (k > 0.74) { x.fillStyle = '#fff3d4'; x.beginPath(); x.arc(n[0], n[1], S * 0.34 * (k - 0.65) * 2.5, 0, Math.PI * 2); x.fill(); }
+        }
+      }
+      x.restore();
+    }
+  }
+
+  for (const r of fxRings) {
+    const k = r.life / r.max, rad = r.r0 + (r.r1 - r.r0) * (1 - (1 - k) * (1 - k));
+    x.globalAlpha = Math.max(0, 1 - k);
+    strokeRing({ x: r.x, y: r.y }, rad, r.col, Math.max(1.2, 4.0 * (1 - k)), [], r.h, 28);
+    x.globalAlpha = 1;
+  }
+  // Smoke pass
+  for (const p of particles) {
+    if (p.kind !== 'smoke') continue;
+    const k = p.life / p.max, pt = iso({ x: p.x, y: p.y }, p.h);
+    x.globalAlpha = Math.max(0, (1 - k) * 0.85); x.fillStyle = p.col;
+    x.beginPath(); x.arc(pt[0], pt[1], Math.max(1.5, p.size * S * (0.7 + k * 1.2)), 0, Math.PI * 2); x.fill();
+  }
+  // Debris pass
+  for (const p of particles) {
+    if (p.kind !== 'debris') continue;
+    const k = p.life / p.max, pt = iso({ x: p.x, y: p.y }, p.h);
+    x.globalAlpha = Math.max(0, 1 - k); x.fillStyle = p.col;
+    const sz = Math.max(2, p.size * S); x.fillRect(pt[0] - sz / 2, pt[1] - sz / 2, sz, sz);
+  }
+  // Sparks pass on top
+  for (const p of particles) {
+    if (p.kind !== 'spark') continue;
+    const k = p.life / p.max, pt = iso({ x: p.x, y: p.y }, p.h);
+    const tail = iso({ x: p.x - p.vx * 0.06, y: p.y - p.vy * 0.06 }, p.h - p.vh * 0.06);
+    x.globalAlpha = Math.max(0, 1 - k); x.strokeStyle = p.col; x.lineWidth = p.size;
+    x.beginPath(); x.moveTo(tail[0], tail[1]); x.lineTo(pt[0], pt[1]); x.stroke(); x.lineWidth = 1;
+  }
+  x.globalAlpha = 1;
+
+  for (const t of fxTexts) {
+    const k = t.life / t.max, pt = iso({ x: t.x, y: t.y }, t.h);
+    x.save(); x.globalAlpha = k < 0.7 ? 1 : (1 - k) / 0.3;
+    x.font = '800 13px ' + getComputedStyle(document.documentElement).getPropertyValue('--font-display');
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.strokeStyle = '#000e'; x.lineWidth = 3; x.strokeText(t.text, pt[0], pt[1]);
+    x.fillStyle = t.col; x.fillText(t.text, pt[0], pt[1]); x.restore();
+  }
+
+  // Subtle gritty atmospheric vignette & blast flash
+  const vg = x.createRadialGradient(viewW / 2, viewH / 2, Math.min(viewW, viewH) * 0.34, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.72);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(5,6,8,0.44)');
+  x.fillStyle = vg; x.fillRect(0, 0, viewW, viewH);
+  if (flashAlpha > 0.005) { x.fillStyle = `rgba(255,216,155,${flashAlpha})`; x.fillRect(0, 0, viewW, viewH); }
+
+  const foeFig = G.figs.find(f => f.team);
+  $('status').textContent = G.over
+    ? (G.score[0] > G.score[1] ? 'VICTORY' : G.score[0] < G.score[1] ? 'DEFEAT' : 'DRAW') + `  ${G.score[0]}:${G.score[1]}`
+    : G.deploying
+      ? `DEPLOYMENT PHASE · Drag models into green zone · Opponent: ${foeFig ? foeFig.fac.toUpperCase() : '?'}`
+      : `ROUND ${G.round}/5 · ${G.turn ? 'ENEMY TURN' : 'PLAYER TURN'} · VP ${G.score[0]}:${G.score[1]} · OPPONENT: ${foeFig ? foeFig.fac.toUpperCase() : '?'}`;
+  $('log').textContent = G.log.join('\n');
+  panel();
+}
+
+// ---------------------------------------------------------------------------
+// 8. MENU, CARDS, TOKEN SHOWCASE, INPUT & BOOTSTRAP
+// ---------------------------------------------------------------------------
+for (const k in FAC) { $('me').add(new Option(k)); $('cardFac').add(new Option(k)); }
+for (const k in MAPS) $('map').add(new Option(k));
+for (const id of ['ns', 'es']) { for (let i = 1; i <= 6; i++) $(id).add(new Option(i)); $(id).value = 3; }
+for (const k of UNIT_KINDS) $('prevKind').add(new Option(k.toUpperCase(), k));
+
+function picks() {
+  const old = [...Array(6)].map((_, i) => $('q' + i)?.value);
+  $('picks').innerHTML = Array.from({ length: +$('ns').value }, (_, i) =>
+    `<label>Squad ${i + 1} <select id="q${i}">${ROSTER[$('me').value].map((r, k) => `<option value="${k}">${r[0]} (${r[1]})</option>`).join('')}</select></label>`
+  ).join('');
+  old.forEach((v, i) => { if ($('q' + i) && v !== undefined) $('q' + i).value = v; else if ($('q' + i)) $('q' + i).value = i % 3; });
+}
+
+function drawMapPreview() {
+  const cv = $('mapPrev'), g = cv.getContext('2d'), mapName = $('map').value;
+  const th = THEME[mapName], boxes = MAPS[mapName], sc = cv.width / SIZE;
+  g.fillStyle = th.ground; g.fillRect(0, 0, cv.width, cv.height);
+  for (const [a, b, c2, d, col] of th.flat) { g.fillStyle = col; g.fillRect(a * sc, b * sc, (c2 - a) * sc, (d - b) * sc); }
+  g.fillStyle = '#5c996333'; g.fillRect(0, DEPLOY_Y_PLAYER * sc, cv.width, (SIZE - DEPLOY_Y_PLAYER) * sc);
+  g.fillStyle = '#b8423928'; g.fillRect(0, 0, cv.width, 7 * sc);
+  g.strokeStyle = '#c79a4299'; g.lineWidth = 2; g.beginPath(); g.arc(12 * sc, 12 * sc, ZONE * sc, 0, Math.PI * 2); g.stroke();
+  for (const [a, b, c2, d, t, col] of boxes) {
+    g.fillStyle = col; g.fillRect(a * sc, b * sc, (c2 - a) * sc, (d - b) * sc);
+    g.strokeStyle = t ? '#f3dfb3aa' : '#0008'; g.lineWidth = t ? 1.5 : 1; g.strokeRect(a * sc, b * sc, (c2 - a) * sc, (d - b) * sc);
+  }
+  const tall = boxes.filter(b => b[4]).length;
+  $('mapPrevLabel').textContent = `${mapName.toUpperCase()} · ${tall} tall blockers · ${boxes.length - tall} low cover · green = deploy zone`;
+}
+
+function renderCardShowcase() {
+  const fac = $('cardFac').value;
+  const [bm, bsh, bsk, bar] = FAC[fac];
+  const baseCards = ROSTER[fac].map(([name, n, hits, dm, ds, range, kind], idx) => {
+    const key = `${fac}:${idx}`;
+    const imgUrl = CUSTOM_CARD_IMGS[key];
+    return `<div class="ucard" style="border-top-color:${COL[fac]}">
+      <div class="uc-head"><span>${name}</span><span class="badge">Placeholder</span></div>
+      ${imgUrl ? `<img class="uc-img" src="${imgUrl}" alt="${name}">` : `<div class="uc-img">Drop official card scan here<br>(${kind.toUpperCase()} · ${n} model${n > 1 ? 's' : ''})</div>`}
+      <div class="uc-stats">
+        <div><b>${bm + dm}"</b><span>Move</span></div>
+        <div><b>${bsh + ds}</b><span>Shots</span></div>
+        <div><b>${bsk}+</b><span>Skill</span></div>
+        <div><b>${bar}</b><span>Armour</span></div>
+        <div><b>${range}"</b><span>Range</span></div>
+        <div><b>${hits}</b><span>Hits</span></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="color:var(--muted)">Class: ${kind.toUpperCase()}</span>
+        <button type="button" data-cardimg="${key}" style="padding:2px 6px;font-size:10px">Attach Scan</button>
+      </div>
+    </div>`;
+  }).join('');
+  const slots = EXPANSION_SLOTS.filter(s => s.faction === fac).map(s =>
+    `<div class="ucard placeholder-slot">
+      <div class="uc-head"><span>${s.title}</span><span class="badge exp">${s.type}</span></div>
+      <div class="uc-img">No official data imported yet.<br>Supply official ${s.type.toLowerCase()} card to populate.</div>
+      <div style="color:var(--muted)">${s.role}</div>
+    </div>`
+  ).join('');
+  $('unitCardGrid').innerHTML = baseCards + slots;
+  $('unitCardGrid').querySelectorAll('button[data-cardimg]').forEach(btn => {
+    btn.onclick = () => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'image/*';
+      inp.onchange = () => {
+        if (!inp.files[0]) return;
+        CUSTOM_CARD_IMGS[btn.dataset.cardimg] = URL.createObjectURL(inp.files[0]);
+        renderCardShowcase();
+      };
+      inp.click();
+    };
+  });
+}
+
+function renderArmourAndDrills() {
+  $('drillShowcase').innerHTML = Object.entries(DRILLS).map(([k, d]) =>
+    `<div class="drill-coin"><b>${d.name}</b><div style="color:var(--accent);margin-bottom:3px">${d.short}</div><div style="color:var(--muted)">${d.desc}</div></div>`
+  ).join('');
+  $('armourCardGrid').innerHTML = Object.entries(GEAR).map(([k, g]) => {
+    const key = `armour:${k}`;
+    const imgUrl = CUSTOM_CARD_IMGS[key];
+    return `<div class="ucard">
+      <div class="uc-head"><span>${g.name}</span><span class="badge">◆ ${g.cost}</span></div>
+      ${imgUrl ? `<img class="uc-img" src="${imgUrl}" alt="${g.name}">` : `<div class="uc-img">Armoury Card Slot<br>Attach official card image</div>`}
+      <div style="color:#c4c9c2">${g.desc}</div>
+      <button type="button" data-armimg="${key}" style="padding:2px 6px;font-size:10px;align-self:flex-end">Attach Scan</button>
+    </div>`;
+  }).join('');
+  $('armourCardGrid').querySelectorAll('button[data-armimg]').forEach(btn => {
+    btn.onclick = () => {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+      inp.onchange = () => { if (inp.files[0]) { CUSTOM_CARD_IMGS[btn.dataset.armimg] = URL.createObjectURL(inp.files[0]); renderArmourAndDrills(); } };
+      inp.click();
+    };
+  });
+}
+
+function renderModelRows() {
+  $('modelRows').innerHTML = UNIT_KINDS.map(k => {
+    const m = CUSTOM_MODELS[k];
+    const info = m
+      ? `${m.name} · ${m.count} tris${m.count > 1500 ? ' (HIGH FOR PSP)' : ' (PSP OK)'}${m.decimated ? ` [decimated from ${m.rawCount}]` : ''}`
+      : 'Built-in tactical silhouette';
+    return `<div class="asset-row">
+      <b>${k.toUpperCase()}</b>
+      <span style="color:${m ? '#98c79d' : 'var(--muted)'}">${info}</span>
+      <span>
+        <button type="button" data-loadmodel="${k}">Load STL/OBJ</button>
+        ${m ? `<button type="button" data-clrmodel="${k}">Reset</button>` : ''}
+      </span>
+    </div>`;
+  }).join('');
+  $('modelRows').querySelectorAll('button[data-loadmodel]').forEach(btn => {
+    btn.onclick = () => {
+      const k = btn.dataset.loadmodel;
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.stl,.obj';
+      inp.onchange = async () => {
+        const f = inp.files[0]; if (!f) return;
+        try {
+          const mesh = f.name.toLowerCase().endsWith('.obj') ? parseOBJ(await f.text(), f.name) : parseSTL(await f.arrayBuffer(), f.name);
+          CUSTOM_MODELS[k] = mesh;
+          $('prevKind').value = k;
+          onSound('token');
+          renderModelRows();
+          draw();
+        } catch (err) { showToast(`Model import failed: ${err.message}`); }
+      };
+      inp.click();
+    };
+  });
+  $('modelRows').querySelectorAll('button[data-clrmodel]').forEach(btn => {
+    btn.onclick = () => { delete CUSTOM_MODELS[btn.dataset.clrmodel]; renderModelRows(); draw(); };
+  });
+}
+
+let prevYaw = 0;
+function drawModelPreview() {
+  if ($('menu').hidden || !$('pane-assets').classList.contains('active')) return;
+  const cv = $('modelPrev'), g = cv.getContext('2d'), k = $('prevKind').value;
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.fillStyle = '#0f1216'; g.fillRect(0, 0, cv.width, cv.height);
+  g.strokeStyle = '#2c3239'; g.beginPath(); g.ellipse(cv.width / 2, cv.height * 0.78, 70, 22, 0, 0, Math.PI * 2); g.stroke();
+  prevYaw += 0.018;
+  const m = CUSTOM_MODELS[k];
+  if (m) {
+    renderCustomMesh(g, m, cv.width / 2, cv.height * 0.78, 72, prevYaw, COL[$('me').value]);
+    $('modelPrevInfo').textContent = `${m.name} · ${m.count} tris${m.count > 1500 ? ' (warn: heavy for PSP)' : ''}`;
+  } else {
+    g.fillStyle = '#7e858c'; g.font = '12px var(--font-mono)'; g.textAlign = 'center';
+    g.fillText(`No custom mesh loaded for ${k.toUpperCase()} — using built-in miniature.`, cv.width / 2, cv.height * 0.5);
+    $('modelPrevInfo').textContent = 'Built-in tactical silhouette';
+  }
+}
+
+$('menuTabs').onclick = e => {
+  const tab = e.target.dataset.tab; if (!tab) return;
+  onSound('ui');
+  $('menuTabs').querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + tab));
+};
+$('ns').onchange = $('me').onchange = () => { picks(); $('cardFac').value = $('me').value; renderCardShowcase(); };
+$('map').onchange = drawMapPreview;
+$('cardFac').onchange = renderCardShowcase;
+$('fontFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const ff = new FontFace('BLKOUT-Official', await f.arrayBuffer());
+    await ff.load(); document.fonts.add(ff);
+    $('fontStatus').textContent = `Loaded: ${f.name}`;
+    onSound('token');
+  } catch (err) { $('fontStatus').textContent = `Failed: ${err.message}`; }
+};
+$('sndTestRifle').onclick = () => AUDIO.play('rifle');
+$('sndTestHeavy').onclick = () => AUDIO.play('heavy');
+$('sndTestBlast').onclick = () => AUDIO.play('explode');
+$('sndTestTok').onclick = () => AUDIO.play('token');
+$('toggleAudio').onchange = e => { AUDIO.enabled = e.target.checked; };
+$('vol').oninput = e => { AUDIO.vol = +e.target.value; };
+$('toggleRange').onchange = () => { onSound('ui'); draw(); };
+
+picks(); drawMapPreview(); renderCardShowcase(); renderArmourAndDrills(); renderModelRows();
+
+function panel() {
+  const f = (G.sel && alive(G.sel) ? G.sel : null) || (hover && alive(hover) ? hover : null) || G.figs.find(alive) || G.figs[0];
+  if (!f) return;
+  const d = f.d, n = G.figs.filter(e => e.unit === f.unit && alive(e));
+  $('card').style.borderLeftColor = COL[f.fac];
+  $('card').textContent =
+    `UNIT CARD · ${d.name.toUpperCase()}  [PLACEHOLDER]\n` +
+    `Models ${n.length}/${d.n} · Move ${mv(f)}" · Shots ${d.shots} on ${d.skill}+ · Armour ${d.armour} · Range ${d.range}" · Hits ${d.hits}\n` +
+    `Wounds: ${n.map(e => e.dmg).join(' ') || 'ELIMINATED'}  ${f.overwatch ? '· [OVERWATCH READY]' : ''}`;
+  const ok = !G.deploying && G.turn === 0 && !G.busy && !G.over && G.sel && alive(G.sel) && G.sel.unit === G.active;
+  const ow = Boolean(G.sel && G.sel.overwatch);
+  const key = [ok, frag, ow, G.tokens, JSON.stringify(G.used), gen, G.sel && G.sel.shot].join();
+  if (key === panelKey) return; panelKey = key;
+  const pips = Array.from({ length: 3 }, (_, i) => `<span class="tp${i < G.tokens ? ' full' : ''}"></span>`).join('');
+  $('tools').innerHTML =
+    `<div class="toolgroup"><span class="tg-label">Armoury</span><span class="pip-row">${pips}</span>` +
+    Object.entries(GEAR).map(([k, g]) => `<button data-g="${k}" class="${frag && k === 'frag' ? 'active-btn' : ''}" ${ok && G.tokens >= g.cost ? '' : 'disabled'}>${frag && k === 'frag' ? 'Pick target' : g.name} (${g.cost})</button>`).join('') +
+    `</div><div class="toolgroup"><span class="tg-label">Drill Tokens</span>` +
+    Object.entries(DRILLS).map(([k, dr]) => `<button data-d="${k}" class="chip-token${G.used[k] ? ' spent' : ''}" ${ok && !G.used[k] ? '' : 'disabled'}><span class="hex"></span>${dr.name}</button>`).join('') +
+    `</div><div class="toolgroup"><span class="tg-label">Actions</span>` +
+    `<button data-act="ow" class="react-btn${ow ? ' armed' : ''}" ${ok && !G.sel.shot ? '' : 'disabled'}>${ow ? 'Overwatch Armed' : 'Set Overwatch'}</button></div>`;
+}
+
+function at(e) {
+  const r = c.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  return { p: unIso(px, py), f: G.figs.find(f => alive(f) && Math.hypot(iso(f.p, 0.7)[0] - px, iso(f.p, 0.7)[1] - py) < Math.max(14, S * 0.8)) };
+}
+
+c.oncontextmenu = e => e.preventDefault();
+c.onpointerdown = e => {
+  AUDIO.unlock();
+  c.setPointerCapture(e.pointerId);
+  const { p, f } = at(e);
+  if (G.deploying && f && !f.team) { G.sel = f; drag = { place: f, p, x: e.clientX, y: e.clientY, invalidPos: null, invalidReason: '' }; return draw(); }
+  const mine = f && !f.team && G.turn === 0 && !G.busy && !G.over && e.button === 0;
+  if (mine && (select(f.unit) || f.unit === G.active)) { if (G.sel !== f) frag = false; G.sel = f; onSound('ui'); }
+  drag = { f: mine && f.unit === G.active && !f.moved && !f.shot ? f : null, p, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, rot: e.button === 2, moved: false, hit: f };
+  draw();
+};
+c.onpointermove = e => {
+  const { p, f } = at(e); hover = f; hoverGround = p;
+  if (f) {
+    let extra = '';
+    if (G.sel && !G.sel.team && alive(G.sel) && f.team && !G.deploying) {
+      const ev = frag ? evalFrag(G.sel, f) : evalShot(G.sel, f);
+      if (ev.status === 'valid') extra = frag ? ` · FRAG (${ev.dist.toFixed(1)}")` : ` · IN RANGE${ev.cover ? ' (COVER)' : ''}`;
+      else if (ev.status === 'blocked') extra = ` · LOS BLOCKED`;
+      else if (ev.status === 'out_of_range') extra = ` · OUT OF RANGE`;
+    }
+    $('info').textContent = `${f.d.name}: HP ${f.d.hits - f.dmg}/${f.d.hits}, Move ${mv(f)}", Shots ${dTxt(f)}, Armour ${f.d.armour}, Range ${f.d.range}"${extra}`;
+  } else if (!drag) {
+    $('info').textContent = G.deploying ? 'Deployment: drag models inside the green zone, then Start Battle.' : 'Drag your model to move. Click it then an enemy to shoot. Right-drag rotates, ground-drag pans, wheel zooms.';
+  }
+  if (drag) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.moved = true;
+    drag.p = p;
+    if (drag.place) {
+      if (p.y < DEPLOY_Y_PLAYER) { drag.invalidPos = p; drag.invalidReason = 'Outside deployment zone'; }
+      else if (inBox(p)) { drag.invalidPos = p; drag.invalidReason = 'Inside obstacle'; }
+      else if (!free(p, drag.place)) { drag.invalidPos = p; drag.invalidReason = 'Overlaps another model'; }
+      else { drag.invalidPos = null; drag.invalidReason = ''; drag.place.p = p; }
+      return draw();
+    }
+    const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly; drag.lx = e.clientX; drag.ly = e.clientY;
+    if (drag.f) {
+      const res = evalMove(drag.f, p);
+      $('info').textContent = res.ok ? `Move ${res.dist.toFixed(1)}" of ${res.max}" — release to commit` : `Invalid move: ${res.reason}`;
+    } else if (drag.rot) goal = ang += dx * 0.008;
+    else if (drag.moved && !drag.hit) { const a = unIso(0, 0), b = unIso(dx, dy); pan.x -= b.x - a.x; pan.y -= b.y - a.y; }
+  }
+  draw();
+};
+const dTxt = f => `${f.d.shots} @ ${f.d.skill}+`;
+
+c.onpointerup = async e => {
+  const d = drag; drag = null; if (!d) return;
+  if (d.place) { if (d.invalidPos) showToast(d.invalidReason || 'Invalid deployment spot', d.invalidPos); return draw(); }
+  if (frag && !d.moved && d.hit && d.hit.team && G.turn === 0) { await grenade(d.hit); return draw(); }
+  if (d.f && d.moved) {
+    const dest = at(e).p, res = evalMove(d.f, dest);
+    if (res.ok) { const from = d.f.p, g = G; if (move(d.f, dest)) { g.busy = true; await walk(d.f, from); g.busy = false; } }
+    else showToast(res.reason, dest);
+  } else if (!d.moved && !d.rot && d.hit && d.hit.team && G.turn === 0 && !G.deploying) {
+    if (!G.sel || !alive(G.sel)) showToast('Select one of your models first');
+    else if (G.sel.shot) showToast('This model already fired this activation');
+    else { const p = shoot(G.sel, d.hit); draw(); await p; }
+  }
+  draw(); ai();
+};
+c.onpointercancel = () => { drag = null; draw(); };
+c.onwheel = e => { e.preventDefault(); zg = Math.min(3, Math.max(0.6, zg * Math.exp(-e.deltaY * 0.001))); };
+
+function isTyping() { const t = document.activeElement?.tagName; return t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA' || t === 'BUTTON'; }
+onkeydown = e => { if (!$('menu').hidden || isTyping()) return; keys[e.key.toLowerCase()] = 1; };
+onkeyup = e => { keys[e.key.toLowerCase()] = 0; if (e.key === 'Escape') { if (frag) { frag = false; draw(); } else $('menu').hidden = !$('menu').hidden; } };
+onblur = () => { for (const k in keys) keys[k] = 0; };
+
+function tick(now = performance.now()) {
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastFxTime) / 1000)); lastFxTime = now;
+  let moving = false;
+  if ($('menu').hidden) {
+    const co = Math.cos(ang), si = Math.sin(ang);
+    const r = (keys.d | 0) - (keys.a | 0), u = (keys.s | 0) - (keys.w | 0);
+    pan.x += (r * co + u * si) * 0.2; pan.y += (u * co - r * si) * 0.2;
+    goal += ((keys.e | 0) - (keys.q | 0)) * 0.03;
+    moving = Boolean(r || u || Math.abs(goal - ang) > 0.001 || Math.abs(zg - zoom) > 0.001);
+  } else {
+    drawModelPreview();
+  }
+  ang += (goal - ang) * 0.2; zoom += (zg - zoom) * 0.2;
+  const fxActive = updateFX(dt);
+  if (moving || fxActive) draw();
+  requestAnimationFrame(tick);
+}
+
+async function ai() {
+  if (busyAI || G.turn !== 1 || G.over || G.busy) return;
+  busyAI = true; const my = gen;
+  await wait(550); if (my !== gen) return;
+  const p = aiActivate(); draw(); await p; if (my !== gen) return;
+  busyAI = false; draw(); ai();
+}
+
+async function fresh() {
+  const my = ++gen; busyAI = false; drag = null; hover = null; frag = false; clearFX();
+  $('dice').hidden = $('banner').hidden = $('toast').hidden = $('reactModal').hidden = true;
+  pan = { x: 0, y: 0 };
+  const me = $('me').value, others = Object.keys(FAC).filter(k => k !== me);
+  const p = start(me, others[Math.floor(Math.random() * 3)], $('map').value,
+    Array.from({ length: +$('ns').value }, (_, i) => +($('q' + i)?.value || 0)),
+    Array.from({ length: +$('es').value }, () => Math.floor(Math.random() * 3)), true);
+  G.sel = null; $('end').textContent = 'Start Battle'; draw(); await p; if (my === gen) { draw(); ai(); }
+}
+
+$('tools').onclick = e => {
+  const btn = e.target.closest('button'); if (!btn) return;
+  const { d, g, act } = btn.dataset, s = G.sel;
+  if (!s || !alive(s) || G.busy || G.turn !== 0 || s.unit !== G.active) return;
+  if (d && !G.used[d]) {
+    G.used[d] = 1; G.fx[d] = s.unit; onSound('token');
+    say('DRILL TOKEN: ' + DRILLS[d].name);
+    spawnTokenFX(s.unit, '#c79a42', DRILLS[d].name.toUpperCase());
+  }
+  if (g === 'frag' && G.tokens >= GEAR.frag.cost) {
+    frag = !frag; onSound('ui');
+    if (frag) $('info').textContent = `Frag armed: click visible enemy within ${FRAG_RANGE}" (Esc to cancel).`;
+  } else if (g === 'ap' && G.tokens >= GEAR.ap.cost) {
+    G.tokens -= GEAR.ap.cost; G.fx.ap = s.unit; onSound('token');
+    say('ARMOURY: AP rounds loaded');
+    spawnTokenFX(s.unit, '#d4a744', 'AP ROUNDS');
+  } else if (g === 'med' && G.tokens >= GEAR.med.cost) {
+    const w = G.figs.find(f => f.unit === s.unit && alive(f) && f.dmg);
+    if (w) { G.tokens -= GEAR.med.cost; w.dmg--; onSound('token'); say('ARMOURY: Med kit applied'); spawnTokenFX(s.unit, '#63a86b', '+1 WOUND'); }
+    else showToast('No wounded model in this squad');
+  }
+  if (act === 'ow' && !s.shot) {
+    s.overwatch = !s.overwatch; onSound('ui');
+    say(s.overwatch ? `${s.d.name} set Overwatch (placeholder reaction)` : `${s.d.name} cancelled Overwatch`);
+    if (s.overwatch) spawnFloatingText(s.p, 'OVERWATCH', '#6b9ac4', 2.0);
+  }
+  draw();
+};
+
+async function grenade(t) {
+  const ev = evalFrag(G.sel, t);
+  if (ev.status !== 'valid') { showToast(ev.reason, t.p); return; }
+  const g = G, my = gen; g.busy = true; frag = false; g.tokens -= GEAR.frag.cost;
+  await fire(g.sel, t, 'frag');
+  for (const e of g.figs.filter(e => e.team && alive(e) && dist(e.p, t.p) <= FRAG_RADIUS)) {
+    const r = await roller(e.d.armour, `${e.d.name} saves vs frag: any 7+`, false, 7);
+    if (my !== gen) return;
+    if (!r.some(v => v >= 7)) {
+      e.dmg++; const killed = !alive(e); say('FRAG HITS ' + e.d.name + (killed ? ' KIA' : ''));
+      if (killed) { if (G.sel === e) G.sel = null; if (hover === e) hover = null; spawnKillFX(e); spawnFloatingText(e.p, 'KIA', '#e36459', 2.1); }
+      else { onSound('hit'); spawnSparks(e.p, 0.8, 8, '#d97b38', 3.0); spawnFloatingText(e.p, '-1', '#e6a25e', 2.0); }
+    } else { onSound('save'); spawnSparks(e.p, 0.8, 7, '#a9c7db', 2.2); spawnFloatingText(e.p, 'SAVED', '#98b8cc', 1.9); }
+  }
+  if (!g.figs.some(e => e.team && alive(e))) { g.over = true; g.score[0] += 10; }
+  g.busy = false;
+}
+
+$('new').onclick = () => { AUDIO.unlock(); onSound('ui'); $('menu').hidden = true; fresh(); };
+$('mb').onclick = () => { onSound('ui'); drawMapPreview(); $('menu').hidden = false; };
+$('resume').onclick = () => { onSound('ui'); $('menu').hidden = true; };
+$('end').onclick = async () => {
+  AUDIO.unlock(); onSound('ui');
+  if (G.deploying) { G.deploying = false; $('end').textContent = 'End Activation'; const my = gen; await initiative(); if (my === gen) { draw(); ai(); } return; }
+  frag = false;
+  if (G.turn === 0 && !G.busy) { const my = gen, p = endActivation(); draw(); await p; if (my === gen) { draw(); ai(); } }
+};
+
+onresize = draw;
+fresh();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
